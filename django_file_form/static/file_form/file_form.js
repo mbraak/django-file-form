@@ -1069,7 +1069,7 @@
    *
    * @author Dan Kogai (https://github.com/dankogai)
    */
-  const version = '3.9.7';
+  const version = '3.9.8';
   /**
    * @deprecated use lowercase `version`.
    */
@@ -1083,7 +1083,6 @@
       a.forEach((c, i) => tab[c] = i);
       return tab;
   })(b64chs);
-  const b64re = /^(?:[A-Za-z\d+\/]{4})*?(?:[A-Za-z\d+\/]{2}(?:==)?|[A-Za-z\d+\/]{3}=?)?$/;
   const _fromCC = String.fromCharCode.bind(String);
   const _mkUriSafe = (src) => src
       .replace(/=/g, '').replace(/[+\/]/g, (m0) => m0 == '+' ? '-' : '_');
@@ -1212,7 +1211,12 @@
   const atobPolyfill = (asc) => {
       // console.log('polyfilled');
       asc = asc.replace(/\s+/g, '');
-      if (!b64re.test(asc))
+      // checked by hand: a regexp that matches the whole string overflows
+      // the stack on large input (#200)
+      const pad = asc.slice(-2) === '==' ? 2 : asc.slice(-1) === '=' ? 1 : 0;
+      const len = asc.length - pad, rem = len & 3;
+      if (rem === 1 || (pad && pad + rem !== 4)
+          || /[^A-Za-z\d+\/]/.test(asc.slice(0, len)))
           throw new TypeError('malformed base64.');
       asc += '=='.slice(2 - (asc.length & 3));
       let u24, r1, r2;
@@ -1241,10 +1245,12 @@
    */
   const _atob = typeof atob === 'function' ? (asc) => atob(_tidyB64(asc))
       : atobPolyfill;
+  const _atobTidied = typeof atob === 'function' ? (asc) => atob(asc)
+      : atobPolyfill;
   //
   const _toUint8Array = typeof Uint8Array.fromBase64 === 'function'
       ? (a) => Uint8Array.fromBase64(a) : (a) => {
-      const bin = _atob(a), l = bin.length, u8a = new Uint8Array(l);
+      const bin = _atobTidied(a), l = bin.length, u8a = new Uint8Array(l);
       for (let i = 0; i < l; i++)
           u8a[i] = bin.charCodeAt(i);
       return u8a;
@@ -1256,7 +1262,7 @@
   //
   const _decode = _TD
       ? (a) => _TD.decode(_toUint8Array(a))
-      : (a) => btou(_atob(a));
+      : (a) => btou(_atobTidied(a));
   const _unURI = (a) => _tidyB64(a.replace(/[-_]/g, (m0) => m0 == '-' ? '+' : '/'));
   /**
    * converts a Base64 string to a UTF-8 string.
