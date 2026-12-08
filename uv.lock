@@ -82,30 +82,30 @@ wheels = [
 
 [[package]]
 name = "boto3"
-version = "1.44.11"
+version = "1.44.15"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore" },
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1f/53/82efbf7018401b60be90ee33e07d6a975a29e681c5c32a755abcaa8c3120/boto3-1.44.11.tar.gz", hash = "sha256:afb34bb96846a60ee4fb054777272e442838a0997050205b67c3d7dc7255abdd", size = 112839, upload-time = "2026-11-24T20:24:16.211Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/80/99/3d79148462a1164fce48a1df29c524123caa9b3f54aebea08ce653094483/boto3-1.44.15.tar.gz", hash = "sha256:578f6f3c6fa240ab822978e10824643407e18f5e8cd88d7dec0872fc37e9a5d9", size = 112733, upload-time = "2026-11-30T07:28:23.145Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/e2/b4b0764d2da73c91c0ee3d224c95a5d6039217419e2787bde2d2297da975/boto3-1.44.11-py3-none-any.whl", hash = "sha256:a39a4d09ee47ab9a12e1dccf14b184d6002c5ae699d9205fda119aac69910119", size = 140171, upload-time = "2026-11-24T20:24:15.003Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/d8/638d3cb31dc039ecc9855d849bd0808c53f7f41b8ac93d48d553d594fa9c/boto3-1.44.15-py3-none-any.whl", hash = "sha256:1d8db9d5c4cd9a5efa7cf72ebf7652413dc2a84d46164a4e1a516618ed6fab40", size = 140173, upload-time = "2026-11-30T07:28:21.948Z" },
 ]
 
 [[package]]
 name = "botocore"
-version = "1.44.11"
+version = "1.44.15"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jmespath" },
     { name = "python-dateutil" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c3/d5/4adb74ed2633ac703e7574d8f48765a3ac7b0b3e38d82e5a24711af55c09/botocore-1.44.11.tar.gz", hash = "sha256:c889792a88e04cc9f0b6eebc742112e5edb2710fe932f4c9a3ba784f92f09d75", size = 17222107, upload-time = "2026-11-24T20:24:11.902Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/3a/bdcfa24510e0928fd9cb154aadb85a113a80e3b66d537efe134ecf1e011e/botocore-1.44.15.tar.gz", hash = "sha256:60a9b482f0a4ba662fb9f33fd5ace3e59ef3ae6046fd6020250837554e3dbafa", size = 17526483, upload-time = "2026-11-30T07:28:18.817Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9b/ad/f4e0e67eda1cfd402726abbc82da14a0d9129f3ff0795acbfadcc9060497/botocore-1.44.11-py3-none-any.whl", hash = "sha256:441c5ebbad9bb2911120d12bda448d4b55793fc52fc7425d9392ebb02f4814a4", size = 16920498, upload-time = "2026-11-24T20:24:07.15Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/bd/54a671d6220b5a1f6b90380b3a5acad88c73ec964a9def72a0f0dae16107/botocore-1.44.15-py3-none-any.whl", hash = "sha256:60fb3d91996cce855ef9c5ae9615151cd4c674f12fae33ccc7cfe72b36abcb3d", size = 17233487, upload-time = "2026-11-30T07:28:14.29Z" },
 ]
 
 [[package]]
@@ -720,7 +720,7 @@ ci = [
     { name = "ruff", specifier = "==0.17.6" },
 ]
 dev = [
-    { name = "boto3", marker = "python_full_version >= '3.12'", specifier = "==1.44.11" },
+    { name = "boto3", marker = "python_full_version >= '3.12'", specifier = "==1.44.15" },
     { name = "coverage", marker = "python_full_version >= '3.12'", specifier = "==7.16.2" },
     { name = "cryptography", marker = "python_full_version >= '3.12'", specifier = "==50.0.2" },
     { name = "django", marker = "python_full_version >= '3.12'", specifier = ">=6.1,<6.2" },
@@ -751,7 +751,7 @@ test = [
     { name = "werkzeug", specifier = "==3.1.9" },
 ]
 testproject = [
-    { name = "boto3", specifier = "==1.44.11" },
+    { name = "boto3", specifier = "==1.44.15" },
     { name = "django-csp", specifier = "==4.0" },
     { name = "django-formtools", specifier = "==2.7" },
     { name = "django-storages", specifier = "==1.14.6" },
