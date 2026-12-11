@@ -650,6 +650,31 @@ class ViewTests(TestCase):
                 self.assertEqual(response["Tus-Resumable"], "1.0.0")
                 self.assertFalse(response.has_header("Location"))
 
+    def test_post_form_id_too_long(self):
+        response = Client().post(
+            "/upload/",
+            HTTP_TUS_RESUMABLE="1.0.0",
+            HTTP_UPLOAD_LENGTH="6",
+            HTTP_UPLOAD_METADATA=encode_metadata(filename="test.txt", formId="a" * 41),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.reason_phrase, "formId in Upload-Metadata is too long"
+        )
+        self.assertFalse(response.has_header("Location"))
+
+    def test_post_form_id_max_length(self):
+        response = Client().post(
+            "/upload/",
+            HTTP_TUS_RESUMABLE="1.0.0",
+            HTTP_UPLOAD_LENGTH="0",
+            HTTP_UPLOAD_METADATA=encode_metadata(filename="empty.txt", formId="a" * 40),
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(TemporaryUploadedFile.objects.get().form_id, "a" * 40)
+
     def test_post_empty_file_without_form_id(self):
         # Previously this failed with a database error when creating the record
         response = Client().post(
