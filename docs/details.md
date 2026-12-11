@@ -12,6 +12,8 @@ Make sure that hidden form fields are included:
 
 NB: it's possible that the hidden fields are already included; for example if you use `form.as_p`. Do not include the hidden fields twice.
 
+The hidden field `form_id` must be unique per page load. Django-file-form uses it to find the uploaded files when the form is submitted, and to delete them afterwards. If two pages share a `form_id`, simultaneous uploads can get mixed up or deleted. The form generates a new value each time it's rendered, so don't copy the rendered html into a template, and don't cache the rendered form.
+
 Also see the `testproject` directory in the repository.
 
 ## Temp upload dir must exist
