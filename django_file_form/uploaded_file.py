@@ -32,7 +32,6 @@ class _InitialS3FileRequired(TypedDict):
 
 
 class InitialS3File(_InitialS3FileRequired, total=False):
-    # Sent by the frontend; not included in the initial data from the server
     original_name: str
 
 
@@ -46,10 +45,6 @@ class _InitialTusFileRequired(TypedDict):
 class InitialTusFile(_InitialTusFileRequired, total=False):
     # Sent by the frontend (always empty); not included in the initial data from the server
     url: str
-
-
-class EmptyInitialData(TypedDict):
-    """Initial data for a model file that can't be read, for example because it's missing"""
 
 
 InitialFile = (
@@ -124,6 +119,7 @@ try:
             return {
                 "id": self.file_id,
                 "name": self.name,
+                "original_name": self.original_name,
                 "size": self.size,
                 "type": "s3",
             }
@@ -143,20 +139,21 @@ UploadedFileTypesOrList = UploadedFileTypes | list[UploadedFileTypes]
 
 def get_initial_data_from_field_file(
     field_file: FieldFile,
-) -> InitialExistingFile | EmptyInitialData:
+) -> InitialExistingFile | None:
+    """Returns None if the file can't be read, for example because it's missing"""
     # A FieldFile without a name has no file
     if not field_file.name:
-        return {}
+        return None
 
     try:
         return {"name": field_file.name, "size": field_file.size, "type": "existing"}
     except Exception:
-        return {}
+        return None
 
 
 def get_initial_data_from_uploaded_file(
     uploaded_file: UploadedFileTypes,
-) -> InitialFile | EmptyInitialData:
+) -> InitialFile | None:
     if isinstance(uploaded_file, FieldFile):
         return get_initial_data_from_field_file(uploaded_file)
     else:
