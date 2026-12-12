@@ -127,6 +127,15 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Missing formId in Upload-Metadata"
         return response
 
+    # Check the length now, instead of failing when the record is created after the
+    # whole file has been uploaded
+    form_id_max_length = TemporaryUploadedFile._meta.get_field("form_id").max_length
+    if form_id_max_length is not None and len(metadata["formId"]) > form_id_max_length:
+        logger.info("TUS post formId in Upload-Metadata is too long")
+        response.status_code = 400
+        response.reason_phrase = "formId in Upload-Metadata is too long"
+        return response
+
     # The filename is needed to create the uploaded file record
     if not metadata.get("filename"):
         logger.info("TUS post without filename in Upload-Metadata")
