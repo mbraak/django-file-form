@@ -120,7 +120,7 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Missing or invalid Upload-Length"
         return response
 
-    # The form id is needed to create the uploaded file record
+    # The form ID is needed to create the uploaded file record
     if not metadata.get("formId"):
         logger.info("TUS post without formId in Upload-Metadata")
         response.status_code = 400

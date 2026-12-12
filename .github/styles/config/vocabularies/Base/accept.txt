@@ -1,3 +1,6 @@
+ARIA
+ID
+MIME
 basename
 codecov
 jQuery

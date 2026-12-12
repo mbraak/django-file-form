@@ -43,7 +43,7 @@ export const isRetryableRequestError = (error: unknown): boolean =>
     ? isRetryableStatus(error.status)
     : error instanceof TypeError;
 
-// Reject if the response has an error status; otherwise return the json data
+// Reject if the response has an error status; otherwise return the JSON data
 const getJsonData = async <T>(response: Response): Promise<T> => {
   if (!response.ok) {
     throw new RequestError(response.status);
