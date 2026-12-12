@@ -36,9 +36,10 @@ class ModelAdminTests(TestCase):
     def test_media(self):
         media = admin.site.get_model_admin(Example).media
 
-        self.assertIn("file_form/file_form.min.js", media._js)
-        self.assertIn("file_form/auto_init.js", media._js)
-        self.assertEqual(media._css["all"], ["file_form/file_form.css"])
+        # Media has no public accessors for its files
+        self.assertIn("file_form/file_form.min.js", media._js)  # type: ignore[attr-defined]
+        self.assertIn("file_form/auto_init.js", media._js)  # type: ignore[attr-defined]
+        self.assertEqual(media._css["all"], ["file_form/file_form.css"])  # type: ignore[attr-defined]
 
     def test_add_page(self):
         response = self.client.get("/admin/django_file_form_example/example/add/")
@@ -58,7 +59,7 @@ class ModelAdminTests(TestCase):
             original_filename="test.txt",
             uploaded_file=ContentFile(b"abc", "test.txt"),
         )
-        temporary_file_name = temporary_uploaded_file.uploaded_file.name
+        temporary_file_name = str(temporary_uploaded_file.uploaded_file)
 
         response = self.client.post(
             "/admin/django_file_form_example/example/add/",

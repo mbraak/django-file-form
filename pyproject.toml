@@ -53,6 +53,8 @@ test = [
 ]
 ci = [
     "coverage==7.16.2",
+    "django-stubs[compatible-mypy]==6.1.2",
+    "mypy==2.4.1",
     "ruff==0.17.6",
 ]
 docs = [
@@ -75,6 +77,7 @@ exclude-newer = "7 days"
 [tool.uv.dependency-groups]
 # Django 6.1 needs Python 3.12+; the package itself still supports 3.10+
 django = { requires-python = ">=3.12" }
+ci = { requires-python = ">=3.12" }
 dev = { requires-python = ">=3.12" }
 
 [tool.setuptools.packages.find]
@@ -88,6 +91,36 @@ omit = ["*/migrations/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+
+[tool.mypy]
+files = ["django_file_form", "testproject"]
+exclude = ["django_file_form/migrations/"]
+mypy_path = "testproject"
+plugins = ["mypy_django_plugin.main"]
+strict = true
+
+[[tool.mypy.overrides]]
+# Optional S3 dependencies without type information
+module = ["botocore.*", "storages.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Dependencies of the example project without type information
+module = ["boto3.*", "formtools.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The example project and its tests: check the code, but don't require annotations
+module = ["testproject.*", "django_file_form_example.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+disallow_any_generics = false
+disallow_subclassing_any = false
+
+[tool.django-stubs]
+django_settings_module = "testproject.settings"
 
 [tool.ruff.lint]
 select = [

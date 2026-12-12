@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 from django.core.files.base import ContentFile
 from django.forms import Form
@@ -10,6 +11,7 @@ from django_file_form.fields import MultipleUploadedFileField, UploadedFileField
 from django_file_form.forms import FileFormMixin
 from django_file_form.models import TemporaryUploadedFile
 from django_file_form.uploaded_file import PlaceholderUploadedFile, UploadedTusFile
+from django_file_form_example.models import Example
 from django_file_form_example.tests.utils.test_utils import (
     get_random_id,
     read_file,
@@ -161,7 +163,7 @@ class FileFormMixinTests(TestCase):
         create_temporary_uploaded_file(form_id, "attachments", "a1.txt", b"def")
         create_temporary_uploaded_file(form_id, "attachments", "a2.txt", b"ghi")
 
-        files = {}
+        files: dict[str, Any] = {}
         form = TestForm(data={"form_id": form_id}, files=files)
 
         self.assertIsInstance(files["attachments"], list)
@@ -176,7 +178,7 @@ class FileFormMixinTests(TestCase):
         create_temporary_uploaded_file(form_id, "attachments", "a1.txt", b"def")
         create_temporary_uploaded_file(form_id, "attachments", "a2.txt", b"ghi")
 
-        files = MultiValueDict()
+        files: MultiValueDict[str, Any] = MultiValueDict()
         TestForm(data={"form_id": form_id}, files=files)
 
         self.assertCountEqual(
@@ -281,6 +283,27 @@ class FileFormMixinTests(TestCase):
         notebook = form.cleaned_data["main_notebook"]
         self.assertIsInstance(notebook, PlaceholderUploadedFile)
         self.assertEqual(notebook.name, "placeholder1.txt")
+
+    def test_upload_data_leaves_out_missing_files(self):
+        missing_file = Example.objects.create(
+            title="abc", input_file="example/missing.txt"
+        ).input_file
+        placeholder = PlaceholderUploadedFile(
+            name="placeholder1.txt", file_id="id1", size=3
+        )
+        form = TestForm(initial={"attachments": [missing_file, placeholder]})
+
+        self.assertEqual(
+            json.loads(form.fields["attachments-uploads"].initial),
+            [
+                {
+                    "id": "id1",
+                    "name": "placeholder1.txt",
+                    "size": 3,
+                    "type": "placeholder",
+                }
+            ],
+        )
 
     def test_upload_data_and_metadata_from_initial(self):
         form = TestForm(

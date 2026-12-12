@@ -84,7 +84,12 @@ class UploadedFileTests(TestCase):
     def test_field_file_that_does_not_exist(self):
         example = Example.objects.create(title="abc", input_file="example/missing.txt")
 
-        self.assertEqual(get_initial_data_from_uploaded_file(example.input_file), {})
+        self.assertIsNone(get_initial_data_from_uploaded_file(example.input_file))
+
+    def test_field_file_without_file(self):
+        example = Example.objects.create(title="abc")
+
+        self.assertIsNone(get_initial_data_from_uploaded_file(example.input_file))
 
 
 class S3UploadedFileTests(MockS3Mixin, TestCase):
@@ -111,6 +116,7 @@ class S3UploadedFileTests(MockS3Mixin, TestCase):
             {
                 "id": "id1",
                 "name": "temp_uploads/dir1/test.txt",
+                "original_name": "test.txt",
                 "size": 3,
                 "type": "s3",
             },

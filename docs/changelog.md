@@ -1,5 +1,9 @@
 ## Changelog
 
+**development**
+
+- Add type annotations and a `py.typed` marker, so type checkers such as mypy check code that uses django-file-form.
+
 **5.2.0 (November 8 2026)**
 
 - Apply `FILE_FORM_MUST_LOGIN` option to S3 views.

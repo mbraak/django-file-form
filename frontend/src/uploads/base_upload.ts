@@ -1,3 +1,5 @@
+// Upload data that is exchanged with the server as json in the '<field>-uploads'
+// input. Keep these in sync with the TypedDicts in django_file_form/uploaded_file.py.
 export interface InitialExistingFile {
   name: string;
   size: number;

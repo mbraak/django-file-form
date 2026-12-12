@@ -22,6 +22,7 @@ media_root = Path(settings.MEDIA_ROOT)
 
 class LiveTestCase(BaseLiveTestCase):
     page_class = Page
+    page: Page
 
     def test_upload(self):
         page = self.page
@@ -41,9 +42,9 @@ class LiveTestCase(BaseLiveTestCase):
         page.assert_page_contains_text("8 Bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
-        uploaded_file = TemporaryUploadedFile.objects.first()
+        uploaded_file = TemporaryUploadedFile.objects.get()
         self.assertEqual(read_file(uploaded_file.uploaded_file), b"content1")
-        self.assertTrue(uploaded_file.uploaded_file.name.startswith("temp_uploads/"))
+        self.assertTrue(str(uploaded_file.uploaded_file).startswith("temp_uploads/"))
         self.assertEqual(
             Path(str(uploaded_file.uploaded_file.path)).parent, temp_uploads_path
         )
@@ -75,7 +76,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.find_upload_success(temp_file)
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
-        uploaded_file = TemporaryUploadedFile.objects.first()
+        uploaded_file = TemporaryUploadedFile.objects.get()
         self.assertEqual(uploaded_file.original_filename, temp_file.base_name())
         self.assertEqual(read_file(uploaded_file.uploaded_file), b"")
 
@@ -98,7 +99,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.find_upload_success(temp_file)
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
-        uploaded_file = TemporaryUploadedFile.objects.first()
+        uploaded_file = TemporaryUploadedFile.objects.get()
         self.assertEqual(read_file(uploaded_file.uploaded_file), content)
 
     def test_upload_multiple(self):
@@ -133,7 +134,7 @@ class LiveTestCase(BaseLiveTestCase):
 
         self.assertEqual(Example2.objects.count(), 1)
 
-        example2 = Example2.objects.first()
+        example2 = Example2.objects.get()
         self.assertEqual(example2.title, "abc")
 
         examples_files = example2.files.all()
@@ -252,7 +253,7 @@ class LiveTestCase(BaseLiveTestCase):
             json.loads(self.page.get_hidden_uploads_value()),
             [
                 {
-                    "id": TemporaryUploadedFile.objects.first().file_id,
+                    "id": TemporaryUploadedFile.objects.get().file_id,
                     "name": temp_file.base_name(),
                     "size": 8,
                     "type": "tus",
@@ -328,7 +329,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
         page.find_upload_success(temp_file)
 
-        uploaded_file = TemporaryUploadedFile.objects.first()
+        uploaded_file = TemporaryUploadedFile.objects.get()
 
         self.assertEqual(uploaded_file.original_filename, temp_file.base_name())
         self.assertEqual(str(uploaded_file), temp_file.base_name())
@@ -411,7 +412,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
         page.find_upload_success(temp_file)
 
-        uploaded_file = TemporaryUploadedFile.objects.first()
+        uploaded_file = TemporaryUploadedFile.objects.get()
 
         self.assertEqual(uploaded_file.original_filename, temp_file.base_name())
         self.assertEqual(str(uploaded_file), temp_file.base_name())
@@ -525,7 +526,7 @@ class LiveTestCase(BaseLiveTestCase):
         example = Example2.objects.get(title="abc")
         self.assertEqual(example.files.count(), 1)
 
-        example_file = example.files.first()
+        example_file = example.files.get()
         self.assertEqual(
             example_file.input_file.name, f"example/{temp_file.base_name()}"
         )
@@ -632,9 +633,9 @@ class LiveTestCase(BaseLiveTestCase):
         page.assert_page_contains_text("Upload success")
 
         self.assertEqual(Example2.objects.count(), 1)
-        example2 = Example2.objects.first()
+        example2 = Example2.objects.get()
         self.assertEqual(example2.files.count(), 1)
-        example_file = example2.files.first()
+        example_file = example2.files.get()
         self.assertEqual(
             example_file.input_file.name, f"example/{temp_file.base_name()}"
         )
@@ -676,9 +677,9 @@ class LiveTestCase(BaseLiveTestCase):
         page.assert_page_contains_text("8 Bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
-        uploaded_file = TemporaryUploadedFile.objects.first()
+        uploaded_file = TemporaryUploadedFile.objects.get()
         self.assertEqual(read_file(uploaded_file.uploaded_file), b"content1")
-        self.assertTrue(uploaded_file.uploaded_file.name.startswith("temp_uploads/"))
+        self.assertTrue(str(uploaded_file.uploaded_file).startswith("temp_uploads/"))
         self.assertEqual(
             Path(str(uploaded_file.uploaded_file.path)).parent, temp_uploads_path
         )
@@ -856,7 +857,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.submit()
         page.assert_page_contains_text("Upload success")
 
-        example2 = Example2.objects.first()
+        example2 = Example2.objects.get()
         self.assertEqual(example2.title, "abc")
 
         examples_files = example2.files.all()

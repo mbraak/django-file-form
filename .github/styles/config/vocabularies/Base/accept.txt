@@ -6,6 +6,7 @@ fileuploader
 (?i)formset
 makemessages
 makemigrations
+mypy
 (?i)modelform
 (?i)modelformset
 sdist

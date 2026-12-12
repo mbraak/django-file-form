@@ -555,6 +555,9 @@
     }
   }
 
+  // Upload data that is exchanged with the server as json in the '<field>-uploads'
+  // input. Keep these in sync with the TypedDicts in django_file_form/uploaded_file.py.
+
   // Wait times in ms before retrying a failed request; there is one retry for each value
   const DEFAULT_RETRY_DELAYS = [0, 1000, 3000, 5000];
   let BaseUpload$1 = class BaseUpload {
@@ -580,6 +583,10 @@
       //
     }
   };
+
+  // The request bodies of createMultipartUpload and completeMultipartUpload are
+  // checked by the S3 views; keep them in sync with the TypedDicts in
+  // django_file_form/s3_multipart/views.py
 
   const MB = 1024 * 1024;
 

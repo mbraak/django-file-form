@@ -1,20 +1,27 @@
 import json
 import uuid
+from typing import TYPE_CHECKING, Any, cast
 
-from django.forms import CharField, Form, HiddenInput
+from django.forms import CharField, Field, Form, HiddenInput
 from django.urls import reverse
 
-# UploadedFileField and MultipleUploadedFileField must be in this module because they are in the api
-from .fields import MultipleUploadedFileField, UploadedFileField  # noqa: F401
-from .type_util import with_typehint
-from .uploaded_file import get_initial_data_from_uploaded_file
+# UploadedFileField and MultipleUploadedFileField must be in this module because they are in the api;
+# "X as X" marks an explicit re-export for type checkers
+from .fields import MultipleUploadedFileField as MultipleUploadedFileField
+from .fields import UploadedFileField as UploadedFileField
+from .uploaded_file import InitialFile, get_initial_data_from_uploaded_file
 from .util import get_list
 
+if TYPE_CHECKING:
+    _FormBase = Form
+else:
+    _FormBase = object
 
-class FileFormMixin(with_typehint(Form)):
-    s3_upload_dir = None
 
-    def __init__(self, *args, **kwargs):
+class FileFormMixin(_FormBase):
+    s3_upload_dir: str | None = None
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         s3_upload_dir = kwargs.pop("s3_upload_dir", self.s3_upload_dir)
 
         super().__init__(*args, **kwargs)
@@ -33,7 +40,7 @@ class FileFormMixin(with_typehint(Form)):
 
     # override
 
-    def get_initial_for_field(self, field, field_name: str):
+    def get_initial_for_field(self, field: Field, field_name: str) -> Any:
         initial = super().get_initial_for_field(field, field_name)
 
         if not hasattr(field, "get_file_data"):
@@ -66,7 +73,7 @@ class FileFormMixin(with_typehint(Form)):
 
     # new methods
 
-    def delete_temporary_files(self):
+    def delete_temporary_files(self) -> None:
         form_id = self.data.get(self.add_prefix("form_id"))
 
         if not form_id:
@@ -75,37 +82,39 @@ class FileFormMixin(with_typehint(Form)):
         for field_name, field in self.fields.items():
             if hasattr(field, "delete_file_data"):
                 prefixed_field_name = self.add_prefix(field_name)
-                field.delete_file_data(prefixed_field_name, form_id)
+                cast(UploadedFileField, field).delete_file_data(
+                    prefixed_field_name, form_id
+                )
 
     # private
 
-    def _add_hidden_field(self, name: str, initial):
+    def _add_hidden_field(self, name: str, initial: Any) -> None:
         self.fields[name] = CharField(
             widget=HiddenInput, initial=initial, required=False
         )
 
-    def _add_metadata_inputs(self):
+    def _add_metadata_inputs(self) -> None:
         for field_name in self._file_form_field_names():
             self._add_hidden_field(
                 f"{field_name}-metadata",
                 json.dumps(self._get_metadata_for_field(field_name)),
             )
 
-    def _add_upload_inputs(self):
+    def _add_upload_inputs(self) -> None:
         for field_name in self._file_form_field_names():
             self._add_hidden_field(
                 f"{field_name}-uploads",
                 json.dumps(self._get_upload_data_for_field(field_name)),
             )
 
-    def _file_form_field_names(self):
+    def _file_form_field_names(self) -> list[str]:
         return [
             field_name
             for field_name, field in self.fields.items()
             if hasattr(field, "get_file_data")
         ]
 
-    def _get_metadata_for_field(self, field_name: str):
+    def _get_metadata_for_field(self, field_name: str) -> dict[str, Any]:
         initial_values = get_list(self.initial.get(field_name, []))
 
         return {
@@ -114,30 +123,36 @@ class FileFormMixin(with_typehint(Form)):
             if hasattr(value, "metadata")
         }
 
-    def _get_upload_data_for_field(self, field_name: str):
+    def _get_upload_data_for_field(self, field_name: str) -> list[InitialFile]:
         uploaded_files = get_list(self.initial.get(field_name, []))
 
+        # Leave out files that can't be read, for example because they're missing
         return [
-            get_initial_data_from_uploaded_file(uploaded_file)
+            initial_data
             for uploaded_file in uploaded_files
             if bool(uploaded_file)
+            and (initial_data := get_initial_data_from_uploaded_file(uploaded_file))
         ]
 
-    def _update_files_data(self):
+    def _update_files_data(self) -> None:
         form_id = self.data.get(self.add_prefix("form_id"))
 
         if not form_id:
             return
 
         for field_name in self._file_form_field_names():
-            field = self.fields[field_name]
+            # _file_form_field_names only returns fields that have get_file_data
+            field = cast(UploadedFileField, self.fields[field_name])
             prefixed_field_name = self.add_prefix(field_name)
 
             file_data = field.get_file_data(prefixed_field_name, form_id)
 
             if file_data:
-                # NB: django-formtools wizard uses dict instead of MultiValueDict
-                if isinstance(file_data, list) and hasattr(self.files, "setlist"):
-                    self.files.setlist(prefixed_field_name, file_data)
+                # NB: django-formtools wizard uses dict instead of MultiValueDict, and
+                # then a list of files is stored as one value
+                files: Any = self.files
+
+                if isinstance(file_data, list) and hasattr(files, "setlist"):
+                    files.setlist(prefixed_field_name, file_data)
                 else:
-                    self.files[prefixed_field_name] = file_data
+                    files[prefixed_field_name] = file_data
