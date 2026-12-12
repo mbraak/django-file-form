@@ -1,8 +1,11 @@
+from typing import Any
+
 from django.core import validators
 from django.forms import FileField
-from django.forms.widgets import FILE_INPUT_CONTRADICTION
+from django.forms.widgets import FILE_INPUT_CONTRADICTION, Widget
 
 from .models import TemporaryUploadedFile
+from .uploaded_file import UploadedTusFile
 from .util import get_list
 from .widgets import UploadMultipleWidget, UploadWidget
 from .widgets.base_upload_widget import BaseUploadWidget
@@ -11,14 +14,14 @@ from .widgets.base_upload_widget import BaseUploadWidget
 class UploadedFileField(FileField):
     widget: type[BaseUploadWidget] = UploadWidget
 
-    def __init__(self, *, accept=None, **kwargs):
+    def __init__(self, *, accept: str | None = None, **kwargs: Any) -> None:
         self.accept = accept
 
         super().__init__(**kwargs)
 
     # override
 
-    def widget_attrs(self, widget):
+    def widget_attrs(self, widget: Widget) -> dict[str, Any]:
         if self.accept:
             return {"accept": self.accept}
         else:
@@ -26,11 +29,14 @@ class UploadedFileField(FileField):
 
     # new methods
 
-    def delete_file_data(self, field_name, form_id):
+    def delete_file_data(self, field_name: str, form_id: str) -> None:
         for f in TemporaryUploadedFile.objects.for_field_and_form(field_name, form_id):
             f.delete()
 
-    def get_file_data(self, field_name, form_id):
+    def get_file_data(
+        self, field_name: str, form_id: str
+    ) -> UploadedTusFile | list[UploadedTusFile] | None:
+        """Returns the uploaded file; MultipleUploadedFileField returns a list"""
         try:
             return (
                 TemporaryUploadedFile.objects.for_field_and_form(field_name, form_id)
@@ -40,7 +46,7 @@ class UploadedFileField(FileField):
         except TemporaryUploadedFile.DoesNotExist:
             return None
 
-    def bound_data(self, data, initial):
+    def bound_data(self, data: Any, initial: Any) -> Any:
         if data in (None, FILE_INPUT_CONTRADICTION):
             return initial
         return data
@@ -53,7 +59,7 @@ class MultipleUploadedFileField(UploadedFileField):
 
     # These overrides are necessary to support multiple files. The FileField from Django doesn't support multiple files.
 
-    def bound_data(self, data, initial):
+    def bound_data(self, data: Any, initial: Any) -> Any:
         result = []
 
         if initial:
@@ -64,7 +70,7 @@ class MultipleUploadedFileField(UploadedFileField):
 
         return result
 
-    def clean(self, data, initial=None):
+    def clean(self, data: Any, initial: Any = None) -> Any:
         # Parameters:
         # * data: new data
         # * initial: initial data
@@ -73,7 +79,8 @@ class MultipleUploadedFileField(UploadedFileField):
         # The new behaviour is to return the new data plus the initial data.
         return super().clean((data or []) + (initial or []))
 
-    def to_python(self, data):
+    # Returns a list instead of a single file
+    def to_python(self, data: Any) -> list[Any] | None:  # type: ignore[override]
         if data in validators.EMPTY_VALUES:
             return None
         elif isinstance(data, list):
@@ -81,7 +88,7 @@ class MultipleUploadedFileField(UploadedFileField):
         else:
             return [data]
 
-    def widget_attrs(self, widget):
+    def widget_attrs(self, widget: Widget) -> dict[str, Any]:
         attrs = super().widget_attrs(widget)
 
         attrs["multiple"] = "multiple"
@@ -89,7 +96,7 @@ class MultipleUploadedFileField(UploadedFileField):
 
     # new methods
 
-    def get_file_data(self, field_name, form_id):
+    def get_file_data(self, field_name: str, form_id: str) -> list[UploadedTusFile]:
         temporary_uploaded_files = TemporaryUploadedFile.objects.for_field_and_form(
             field_name, form_id
         )

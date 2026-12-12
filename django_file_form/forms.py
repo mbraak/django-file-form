@@ -1,8 +1,8 @@
 import json
 import uuid
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from django.forms import CharField, Form, HiddenInput
+from django.forms import CharField, Field, Form, HiddenInput
 from django.urls import reverse
 
 # UploadedFileField and MultipleUploadedFileField must be in this module because they are in the api
@@ -17,9 +17,9 @@ else:
 
 
 class FileFormMixin(_FormBase):
-    s3_upload_dir = None
+    s3_upload_dir: str | None = None
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         s3_upload_dir = kwargs.pop("s3_upload_dir", self.s3_upload_dir)
 
         super().__init__(*args, **kwargs)
@@ -38,7 +38,7 @@ class FileFormMixin(_FormBase):
 
     # override
 
-    def get_initial_for_field(self, field, field_name: str):
+    def get_initial_for_field(self, field: Field, field_name: str) -> Any:
         initial = super().get_initial_for_field(field, field_name)
 
         if not hasattr(field, "get_file_data"):
@@ -71,7 +71,7 @@ class FileFormMixin(_FormBase):
 
     # new methods
 
-    def delete_temporary_files(self):
+    def delete_temporary_files(self) -> None:
         form_id = self.data.get(self.add_prefix("form_id"))
 
         if not form_id:
@@ -80,37 +80,39 @@ class FileFormMixin(_FormBase):
         for field_name, field in self.fields.items():
             if hasattr(field, "delete_file_data"):
                 prefixed_field_name = self.add_prefix(field_name)
-                field.delete_file_data(prefixed_field_name, form_id)
+                cast(UploadedFileField, field).delete_file_data(
+                    prefixed_field_name, form_id
+                )
 
     # private
 
-    def _add_hidden_field(self, name: str, initial):
+    def _add_hidden_field(self, name: str, initial: Any) -> None:
         self.fields[name] = CharField(
             widget=HiddenInput, initial=initial, required=False
         )
 
-    def _add_metadata_inputs(self):
+    def _add_metadata_inputs(self) -> None:
         for field_name in self._file_form_field_names():
             self._add_hidden_field(
                 f"{field_name}-metadata",
                 json.dumps(self._get_metadata_for_field(field_name)),
             )
 
-    def _add_upload_inputs(self):
+    def _add_upload_inputs(self) -> None:
         for field_name in self._file_form_field_names():
             self._add_hidden_field(
                 f"{field_name}-uploads",
                 json.dumps(self._get_upload_data_for_field(field_name)),
             )
 
-    def _file_form_field_names(self):
+    def _file_form_field_names(self) -> list[str]:
         return [
             field_name
             for field_name, field in self.fields.items()
             if hasattr(field, "get_file_data")
         ]
 
-    def _get_metadata_for_field(self, field_name: str):
+    def _get_metadata_for_field(self, field_name: str) -> dict[str, Any]:
         initial_values = get_list(self.initial.get(field_name, []))
 
         return {
@@ -130,7 +132,7 @@ class FileFormMixin(_FormBase):
             and (initial_data := get_initial_data_from_uploaded_file(uploaded_file))
         ]
 
-    def _update_files_data(self):
+    def _update_files_data(self) -> None:
         form_id = self.data.get(self.add_prefix("form_id"))
 
         if not form_id:
@@ -144,8 +146,11 @@ class FileFormMixin(_FormBase):
             file_data = field.get_file_data(prefixed_field_name, form_id)
 
             if file_data:
-                # NB: django-formtools wizard uses dict instead of MultiValueDict
-                if isinstance(file_data, list) and hasattr(self.files, "setlist"):
-                    self.files.setlist(prefixed_field_name, file_data)
+                # NB: django-formtools wizard uses dict instead of MultiValueDict, and
+                # then a list of files is stored as one value
+                files: Any = self.files
+
+                if isinstance(file_data, list) and hasattr(files, "setlist"):
+                    files.setlist(prefixed_field_name, file_data)
                 else:
-                    self.files[prefixed_field_name] = file_data
+                    files[prefixed_field_name] = file_data

@@ -1,6 +1,6 @@
 import os
 import uuid
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
@@ -53,7 +53,13 @@ InitialFile = (
 
 
 class PlaceholderUploadedFile:
-    def __init__(self, name, file_id=None, size=None, metadata=None):
+    def __init__(
+        self,
+        name: str,
+        file_id: str | None = None,
+        size: int | None = None,
+        metadata: Any = None,
+    ) -> None:
         self.name = name
         self.file_id = file_id or uuid.uuid4().hex
         if size is None:
@@ -78,7 +84,9 @@ class UploadedTusFile(uploadedfile.UploadedFile):
     # Always set in __init__; UploadedFile allows None
     size: int
 
-    def __init__(self, file_id, metadata=None, *, file: File, **kwargs):
+    def __init__(
+        self, file_id: str, metadata: Any = None, *, file: File, **kwargs: Any
+    ) -> None:
         super().__init__(file=file, **kwargs)
 
         self.file_id = file_id
@@ -103,7 +111,15 @@ try:
     from django_file_form.s3_multipart.utils import get_storage
 
     class S3UploadedFileWithId(S3Boto3StorageFile):
-        def __init__(self, file_id, name, original_name, size, metadata=None, **kwargs):
+        def __init__(
+            self,
+            file_id: str,
+            name: str,
+            original_name: str,
+            size: int,
+            metadata: Any = None,
+            **kwargs: Any,
+        ) -> None:
             super().__init__(name=name, mode="rb", storage=get_storage(), **kwargs)
 
             self.file_id = file_id

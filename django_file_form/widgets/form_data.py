@@ -8,10 +8,11 @@ from django_file_form.uploaded_file import (
     PlaceholderUploadedFile,
     S3UploadedFileWithId,
 )
-from django_file_form.util import compact
 
 
-def parse_placeholder_and_s3_upload(upload_data: InitialFile):
+def parse_placeholder_and_s3_upload(
+    upload_data: InitialFile,
+) -> PlaceholderUploadedFile | S3UploadedFileWithId | None:
     if upload_data["type"] == "placeholder":
         return PlaceholderUploadedFile(
             file_id=upload_data["id"],
@@ -35,13 +36,14 @@ class FormData:
         self.prefixed_field_name = prefixed_field_name
 
     @cached_property
-    def s3_and_placeholder_uploads(self):
-        uploads = compact(
-            [
-                parse_placeholder_and_s3_upload(upload_data)
-                for upload_data in self._uploads_field
-            ]
-        )
+    def s3_and_placeholder_uploads(
+        self,
+    ) -> list[PlaceholderUploadedFile | S3UploadedFileWithId]:
+        uploads = [
+            upload
+            for upload_data in self._uploads_field
+            if (upload := parse_placeholder_and_s3_upload(upload_data))
+        ]
 
         for upload in uploads:
             if upload.name in self._metadata:
@@ -50,7 +52,7 @@ class FormData:
         return uploads
 
     @cached_property
-    def has_existing_uploads(self):
+    def has_existing_uploads(self) -> bool:
         return any(
             upload_data["type"] == "existing" for upload_data in self._uploads_field
         )
@@ -65,7 +67,7 @@ class FormData:
         return json.loads(raw_data)
 
     @cached_property
-    def _metadata(self):
+    def _metadata(self) -> dict[str, Any]:
         raw_data = self.form_data.get(self.prefixed_field_name + "-metadata")
 
         if not raw_data:

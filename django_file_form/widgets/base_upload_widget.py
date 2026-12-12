@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 from django.forms import ClearableFileInput
 from django.utils.translation import gettext as _
@@ -21,7 +22,9 @@ TRANSLATIONS = {
 class BaseUploadWidget(ClearableFileInput):
     template_name = "django_file_form/upload_widget.html"
 
-    def get_context(self, name, value, attrs):
+    def get_context(
+        self, name: str, value: Any, attrs: dict[str, Any] | None
+    ) -> dict[str, Any]:
         context = super().get_context(name, value, attrs)
 
         context["translations"] = json.dumps(TRANSLATIONS)

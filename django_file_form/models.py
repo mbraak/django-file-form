@@ -1,8 +1,10 @@
 import os
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
-from django.core.files.storage import FileSystemStorage
+from django.core.files.storage import FileSystemStorage, Storage
 from django.db import models
 from django.utils import timezone
 from django.utils.module_loading import import_string
@@ -20,7 +22,10 @@ from .uploaded_file import (
 
 
 class TemporaryUploadedFileManager(ModelManager["TemporaryUploadedFile"]):
-    def delete_unused_files(self, delete=True, now=None):
+    def delete_unused_files(
+        self, delete: bool = True, now: datetime | None = None
+    ) -> list[str]:
+        """Returns the names of the deleted files"""
         now = now or timezone.now()
         deleted_files = []
 
@@ -46,14 +51,16 @@ class TemporaryUploadedFileManager(ModelManager["TemporaryUploadedFile"]):
 
         return deleted_files
 
-    def for_field_and_form(self, field_name, form_id):
+    def for_field_and_form(
+        self, field_name: str, form_id: str
+    ) -> "models.QuerySet[TemporaryUploadedFile]":
         return self.filter(form_id=form_id, field_name=field_name)
 
-    def get_for_file(self, filename):
+    def get_for_file(self, filename: str) -> "TemporaryUploadedFile | None":
         return self.try_get(uploaded_file=get_upload_to_for_filename(filename))
 
 
-def is_expired_upload(path, now):
+def is_expired_upload(path: Path, now: datetime) -> bool:
     """
     An upload expires FILE_FORM_CACHE_TIMEOUT seconds after it is started. The file
     is changed while uploading, so a file that wasn't changed for that long belongs to
@@ -62,16 +69,16 @@ def is_expired_upload(path, now):
     return now.timestamp() - path.stat().st_mtime >= conf.CACHE_TIMEOUT
 
 
-def get_upload_to_for_filename(filename):
+def get_upload_to_for_filename(filename: str) -> str:
     path = getattr(settings, "FILE_FORM_UPLOAD_DIR", "temp_uploads")
     return os.path.join(path, filename)
 
 
-def get_upload_to(_instance, filename):
+def get_upload_to(_instance: "TemporaryUploadedFile", filename: str) -> str:
     return get_upload_to_for_filename(filename)
 
 
-def get_temp_storage_class():
+def get_temp_storage_class() -> type[Storage]:
     storage_class = getattr(settings, "FILE_FORM_TEMP_STORAGE", None)
 
     if storage_class:
@@ -109,23 +116,23 @@ class TemporaryUploadedFile(models.Model):
         ]
         db_table = "django_file_form_uploadedfile"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.original_filename or "")
 
-    def delete(self, *args, **kwargs):
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         name = self.uploaded_file.name
 
         if name and self.uploaded_file.storage.exists(name):
             self.uploaded_file.delete()
 
-        super().delete(*args, **kwargs)
+        return super().delete(*args, **kwargs)
 
-    def get_uploaded_file(self):
+    def get_uploaded_file(self) -> UploadedTusFile:
         return UploadedTusFile(
             file=self.uploaded_file, name=self.original_filename, file_id=self.file_id
         )
 
-    def must_be_deleted(self, now=None):
+    def must_be_deleted(self, now: datetime | None = None) -> bool:
         now = now or timezone.now()
 
         return (now - self.created).days >= 1
