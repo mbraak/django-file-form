@@ -7,7 +7,7 @@ initUploadFields(formDomElement, options);
 ```
 
 - `formDomElement` (required); for example `document.getElementById("example-form")`
-- options (optional)
+- `options` (optional)
   - `callbacks`: callbacks for things like upload progress and errors.
   - `chunkSize`: the maximum size of an upload. Default is 2.5 MB.
     - Note that Django limits the size of a request. See https://docs.djangoproject.com/en/4.1/ref/settings/#data-upload-max-memory-size.
@@ -28,10 +28,10 @@ The callbacks are:
   - Signature of callback is `function({ fileName, fieldName, id, type })`
     - `fileName`: the filename
     - `fieldName`: the name of the form field
-    - id: the id of the upload; `undefined` for a placeholder or an existing file
+    - `id`: the id of the upload; `undefined` for a placeholder or an existing file
       - For a tus upload, this is the id of the temporary uploaded file.
       - For an S3 upload, this is the id of the S3 multipart upload.
-    - type:
+    - `type`:
       - `tus` or `uploadedTus`: a tus upload
       - `s3` or `uploadedS3`: an S3 upload
       - `placeholder`: a placeholder
