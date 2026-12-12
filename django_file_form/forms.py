@@ -7,7 +7,11 @@ from django.urls import reverse
 
 # UploadedFileField and MultipleUploadedFileField must be in this module because they are in the api
 from .fields import MultipleUploadedFileField, UploadedFileField  # noqa: F401
-from .uploaded_file import get_initial_data_from_uploaded_file
+from .uploaded_file import (
+    EmptyInitialData,
+    InitialFile,
+    get_initial_data_from_uploaded_file,
+)
 from .util import get_list
 
 if TYPE_CHECKING:
@@ -119,7 +123,9 @@ class FileFormMixin(_FormBase):
             if hasattr(value, "metadata")
         }
 
-    def _get_upload_data_for_field(self, field_name: str):
+    def _get_upload_data_for_field(
+        self, field_name: str
+    ) -> list[InitialFile | EmptyInitialData]:
         uploaded_files = get_list(self.initial.get(field_name, []))
 
         return [

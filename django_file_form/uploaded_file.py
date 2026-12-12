@@ -1,9 +1,60 @@
 import os
 import uuid
+from typing import Literal, TypedDict
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
 from django.db.models.fields.files import FieldFile
+
+# Upload data that is exchanged with the frontend as json in the '<field>-uploads'
+# input. These match the InitialFile types in frontend/src/uploads/base_upload.ts.
+# Optional keys are in a subclass with total=False, because NotRequired needs Python 3.11.
+
+
+class InitialExistingFile(TypedDict):
+    name: str
+    size: int
+    type: Literal["existing"]
+
+
+class InitialPlaceholderFile(TypedDict):
+    id: str
+    name: str
+    size: int
+    type: Literal["placeholder"]
+
+
+class _InitialS3FileRequired(TypedDict):
+    id: str
+    name: str
+    size: int
+    type: Literal["s3"]
+
+
+class InitialS3File(_InitialS3FileRequired, total=False):
+    # Sent by the frontend; not included in the initial data from the server
+    original_name: str
+
+
+class _InitialTusFileRequired(TypedDict):
+    id: str
+    name: str
+    size: int
+    type: Literal["tus"]
+
+
+class InitialTusFile(_InitialTusFileRequired, total=False):
+    # Sent by the frontend (always empty); not included in the initial data from the server
+    url: str
+
+
+class EmptyInitialData(TypedDict):
+    """Initial data for a model file that can't be read, for example because it's missing"""
+
+
+InitialFile = (
+    InitialExistingFile | InitialPlaceholderFile | InitialS3File | InitialTusFile
+)
 
 
 class PlaceholderUploadedFile:
@@ -19,7 +70,7 @@ class PlaceholderUploadedFile:
         self.is_s3direct = False
         self.metadata = metadata
 
-    def get_initial_data(self):
+    def get_initial_data(self) -> InitialPlaceholderFile:
         return {
             "id": self.file_id,
             "name": self.name,
@@ -29,6 +80,9 @@ class PlaceholderUploadedFile:
 
 
 class UploadedTusFile(uploadedfile.UploadedFile):
+    # Always set in __init__; UploadedFile allows None
+    size: int
+
     def __init__(self, file_id, metadata=None, *, file: File, **kwargs):
         super().__init__(file=file, **kwargs)
 
@@ -39,8 +93,13 @@ class UploadedTusFile(uploadedfile.UploadedFile):
         self.is_s3direct = False
         self.metadata = metadata
 
-    def get_initial_data(self):
-        return {"id": self.file_id, "name": self.name, "size": self.size, "type": "tus"}
+    def get_initial_data(self) -> InitialTusFile:
+        return {
+            "id": self.file_id,
+            "name": self.name or "",
+            "size": self.size,
+            "type": "tus",
+        }
 
 
 try:
@@ -61,7 +120,7 @@ try:
             self.is_s3direct = True
             self.metadata = metadata
 
-        def get_initial_data(self):
+        def get_initial_data(self) -> InitialS3File:
             return {
                 "id": self.file_id,
                 "name": self.name,
@@ -75,19 +134,29 @@ except (ImportError, ImproperlyConfigured):  # pragma: no cover
         pass
 
 
-UploadedFileTypes = FieldFile | PlaceholderUploadedFile | UploadedTusFile
+UploadedFileTypes = (
+    FieldFile | PlaceholderUploadedFile | UploadedTusFile | S3UploadedFileWithId
+)
 
 UploadedFileTypesOrList = UploadedFileTypes | list[UploadedFileTypes]
 
 
-def get_initial_data_from_field_file(field_file: FieldFile) -> dict:
+def get_initial_data_from_field_file(
+    field_file: FieldFile,
+) -> InitialExistingFile | EmptyInitialData:
+    # A FieldFile without a name has no file
+    if not field_file.name:
+        return {}
+
     try:
         return {"name": field_file.name, "size": field_file.size, "type": "existing"}
     except Exception:
         return {}
 
 
-def get_initial_data_from_uploaded_file(uploaded_file: UploadedFileTypes) -> dict:
+def get_initial_data_from_uploaded_file(
+    uploaded_file: UploadedFileTypes,
+) -> InitialFile | EmptyInitialData:
     if isinstance(uploaded_file, FieldFile):
         return get_initial_data_from_field_file(uploaded_file)
     else:
