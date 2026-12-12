@@ -12,7 +12,7 @@ Make sure that hidden form fields are included:
 
 NB: it's possible that the hidden fields are already included; for example if you use `form.as_p`. Do not include the hidden fields twice.
 
-The hidden field `form_id` must be unique per page load. Django-file-form uses it to find the uploaded files when the form is submitted, and to delete them afterwards. If two pages share a `form_id`, simultaneous uploads can get mixed up or deleted. The form generates a new value each time it's rendered, so don't copy the rendered html into a template, and don't cache the rendered form.
+The hidden field `form_id` must be unique per page load. Django-file-form uses it to find the uploaded files when the form is submitted, and to delete them afterwards. If two pages share a `form_id`, simultaneous uploads can get mixed up or deleted. The form generates a new value each time it's rendered, so don't copy the rendered HTML into a template, and don't cache the rendered form.
 
 Also see the `testproject` directory in the repository.
 
@@ -205,13 +205,13 @@ Don't use local-memory caching for `FILE_FORM_CACHE`. Each process has its own l
 
 Use a cache that is shared between processes and supports an atomic `cache.add`:
 
-| Backend | Shared | Notes |
-|---|---|---|
-| Database (`DatabaseCache`) | ✅ | Data is kept until it expires. A good default if you don't have Redis or Memcached. |
-| Redis (`RedisCache`) | ✅ | Make sure Redis doesn't evict keys before they expire (see `maxmemory-policy`). |
-| Memcached | ✅ | Memcached evicts keys when it runs out of memory, which makes running uploads fail. |
-| File based (`FileBasedCache`) | Only on a shared file system | `cache.add` is not atomic, so locking is not reliable. Not recommended. |
-| Local memory (`LocMemCache`) | ❌ | Only works with a single process. |
+| Backend                       | Shared                       | Notes                                                                               |
+| ----------------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
+| Database (`DatabaseCache`)    | ✅                           | Data is kept until it expires. A good default if you don't have Redis or Memcached. |
+| Redis (`RedisCache`)          | ✅                           | Make sure Redis doesn't evict keys before they expire (see `maxmemory-policy`).     |
+| Memcached                     | ✅                           | Memcached evicts keys when it runs out of memory, which makes running uploads fail. |
+| File based (`FileBasedCache`) | Only on a shared file system | `cache.add` is not atomic, so locking is not reliable. Not recommended.             |
+| Local memory (`LocMemCache`)  | ❌                           | Only works with a single process.                                                   |
 
 The data must stay in the cache until the upload expires (`FILE_FORM_CACHE_TIMEOUT`, default 24 hours). Don't call `cache.clear()` on this cache while uploads are in progress.
 
