@@ -1,3 +1,4 @@
+import unittest
 from pathlib import Path
 from uuid import uuid4
 
@@ -5,6 +6,7 @@ from django.conf import settings
 from django.test import LiveServerTestCase
 from django.test.selenium import SeleniumTestCase, SeleniumTestCaseBase
 
+from .base_page import BasePage
 from .test_utils import write_json
 
 
@@ -27,7 +29,9 @@ class BaseLiveTestCase(
 ):
     browsers = ["chrome"]
     headless = True
-    page_class = None
+    # Set by subclasses
+    page_class: type[BasePage]
+    page: BasePage
 
     def setUp(self):
         super().setUp()
@@ -57,14 +61,19 @@ class BaseLiveTestCase(
         finally:
             super().tearDown()
 
+    def get_test_result(self) -> unittest.TestResult:
+        # _outcome is private to unittest; it has the result of the running tests
+        result: unittest.TestResult = self._outcome.result  # type: ignore[attr-defined]
+        return result
+
     def setup_detect_test_error(self):
-        self.error_count = len(self._outcome.result.errors)
-        self.failure_count = len(self._outcome.result.failures)
+        self.error_count = len(self.get_test_result().errors)
+        self.failure_count = len(self.get_test_result().failures)
 
     def did_test_have_errors(self):
         return self.error_count != len(
-            self._outcome.result.errors
-        ) or self.failure_count != len(self._outcome.result.failures)
+            self.get_test_result().errors
+        ) or self.failure_count != len(self.get_test_result().failures)
 
     def handleErrors(self):
         if self.did_test_have_errors():  # pragma: no cover

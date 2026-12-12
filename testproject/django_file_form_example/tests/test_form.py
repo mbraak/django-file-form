@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 from django.core.files.base import ContentFile
 from django.forms import Form
@@ -162,7 +163,7 @@ class FileFormMixinTests(TestCase):
         create_temporary_uploaded_file(form_id, "attachments", "a1.txt", b"def")
         create_temporary_uploaded_file(form_id, "attachments", "a2.txt", b"ghi")
 
-        files = {}
+        files: dict[str, Any] = {}
         form = TestForm(data={"form_id": form_id}, files=files)
 
         self.assertIsInstance(files["attachments"], list)
@@ -177,7 +178,7 @@ class FileFormMixinTests(TestCase):
         create_temporary_uploaded_file(form_id, "attachments", "a1.txt", b"def")
         create_temporary_uploaded_file(form_id, "attachments", "a2.txt", b"ghi")
 
-        files = MultiValueDict()
+        files: MultiValueDict[str, Any] = MultiValueDict()
         TestForm(data={"form_id": form_id}, files=files)
 
         self.assertCountEqual(

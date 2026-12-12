@@ -12,6 +12,7 @@ from django_file_form_example.tests.utils.test_utils import (
 
 class AdminTestCase(BaseLiveTestCase):
     page_class = AdminPage
+    page: AdminPage
 
     def test_add_record(self):
         page = self.page

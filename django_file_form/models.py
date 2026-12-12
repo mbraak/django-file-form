@@ -13,12 +13,11 @@ from . import conf
 from .django_util import get_upload_path
 from .model_manager import ModelManager
 
-# Import uploaded files for backward compatibility
-from .uploaded_file import (
-    PlaceholderUploadedFile,  # noqa: F401
-    S3UploadedFileWithId,  # noqa: F401
-    UploadedTusFile,
-)
+# Re-export uploaded files for backward compatibility; "X as X" marks an explicit
+# re-export for type checkers
+from .uploaded_file import PlaceholderUploadedFile as PlaceholderUploadedFile
+from .uploaded_file import S3UploadedFileWithId as S3UploadedFileWithId
+from .uploaded_file import UploadedTusFile
 
 
 class TemporaryUploadedFileManager(ModelManager["TemporaryUploadedFile"]):

@@ -3,6 +3,7 @@ import hashlib
 import re
 import time
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -639,7 +640,10 @@ class ViewTests(TestCase):
     def test_post_without_form_id(self):
         for metadata in [{}, {"filename": "test.txt"}, {"formId": ""}]:
             with self.subTest(metadata=metadata):
-                headers = {"HTTP_TUS_RESUMABLE": "1.0.0", "HTTP_UPLOAD_LENGTH": "6"}
+                headers: dict[str, Any] = {
+                    "HTTP_TUS_RESUMABLE": "1.0.0",
+                    "HTTP_UPLOAD_LENGTH": "6",
+                }
                 if metadata:
                     headers["HTTP_UPLOAD_METADATA"] = encode_metadata(**metadata)
 
@@ -1141,7 +1145,9 @@ class ViewTests(TestCase):
 
         self.assertRegex(response["Location"], re_url_upload_resource)
 
-        return re_url_upload_resource.match(response["Location"]).group(1)
+        match = re_url_upload_resource.match(response["Location"])
+        assert match is not None
+        return match.group(1)
 
     def do_patch(self, client, resource_id, data, offset, **extra):
         # Pass offset=None to send the patch without an Upload-Offset header

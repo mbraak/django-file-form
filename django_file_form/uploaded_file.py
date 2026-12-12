@@ -84,7 +84,7 @@ class PlaceholderUploadedFile:
 
 # Django's file classes are generic only in django-stubs, not at runtime
 if TYPE_CHECKING:
-    _UploadedFileBase = uploadedfile.UploadedFile[bytes]
+    _UploadedFileBase = uploadedfile.UploadedFile[Any]
 else:
     _UploadedFileBase = uploadedfile.UploadedFile
 
@@ -94,7 +94,7 @@ class UploadedTusFile(_UploadedFileBase):
     size: int
 
     def __init__(
-        self, file_id: str, metadata: Any = None, *, file: File[bytes], **kwargs: Any
+        self, file_id: str, metadata: Any = None, *, file: File[Any], **kwargs: Any
     ) -> None:
         super().__init__(file=file, **kwargs)
 

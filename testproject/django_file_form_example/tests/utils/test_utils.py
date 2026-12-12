@@ -63,7 +63,7 @@ def has_files(path: Path):
     return len(files) != 0
 
 
-def remove_empty_subdirectories(path: Path) -> object:
+def remove_empty_subdirectories(path: Path) -> None:
     for entry in path.iterdir():
         if entry.is_dir() and not has_files(entry):
             remove_empty_subdirectories(entry)

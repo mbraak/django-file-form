@@ -5,8 +5,10 @@ from typing import TYPE_CHECKING, Any, cast
 from django.forms import CharField, Field, Form, HiddenInput
 from django.urls import reverse
 
-# UploadedFileField and MultipleUploadedFileField must be in this module because they are in the api
-from .fields import MultipleUploadedFileField, UploadedFileField  # noqa: F401
+# UploadedFileField and MultipleUploadedFileField must be in this module because they are in the api;
+# "X as X" marks an explicit re-export for type checkers
+from .fields import MultipleUploadedFileField as MultipleUploadedFileField
+from .fields import UploadedFileField as UploadedFileField
 from .uploaded_file import InitialFile, get_initial_data_from_uploaded_file
 from .util import get_list
 

@@ -93,7 +93,7 @@ show_missing = true
 skip_covered = true
 
 [tool.mypy]
-files = ["django_file_form"]
+files = ["django_file_form", "testproject"]
 exclude = ["django_file_form/migrations/"]
 mypy_path = "testproject"
 plugins = ["mypy_django_plugin.main"]
@@ -105,9 +105,19 @@ module = ["botocore.*", "storages.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# The settings of the example project, which the Django plugin loads
-module = ["testproject.*"]
-ignore_errors = true
+# Dependencies of the example project without type information
+module = ["boto3.*", "formtools.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The example project and its tests: check the code, but don't require annotations
+module = ["testproject.*", "django_file_form_example.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+disallow_any_generics = false
+disallow_subclassing_any = false
 
 [tool.django-stubs]
 django_settings_module = "testproject.settings"
