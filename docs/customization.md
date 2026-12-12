@@ -2,8 +2,8 @@
 
 ### Customize upload widget
 
-The `UploadWidget` and `UploadMultipleWidget` is rendered by a template `django_file_form/upload_widget.html`, which contains the `<input type="file">` widget and a few hidden fields
-for additional information.
+The `UploadWidget` and `UploadMultipleWidget` are rendered by a template `django_file_form/upload_widget.html`, which contains the `<input type="file">` widget. The hidden fields
+that the uploader needs are added to the form itself, not to the widget (see [Include hidden fields](details.md#include-hidden-fields)).
 
 You can customize the look and feel of the widget by overriding this template. Because
 Django by default does not use customized templates for form-rendering, you will need to
