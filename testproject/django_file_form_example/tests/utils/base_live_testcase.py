@@ -3,7 +3,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from django.conf import settings
-from django.test import LiveServerTestCase
+from django.test import LiveServerTestCase, tag
 from django.test.selenium import SeleniumTestCase, SeleniumTestCaseBase
 
 from .base_page import BasePage
@@ -24,6 +24,8 @@ class SeleniumTestMetaClass(SeleniumTestCaseBase):
         return options
 
 
+# Run only the other tests with: manage.py test --exclude-tag live
+@tag("live")
 class BaseLiveTestCase(
     SeleniumTestCase, LiveServerTestCase, metaclass=SeleniumTestMetaClass
 ):
