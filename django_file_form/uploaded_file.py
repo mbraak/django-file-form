@@ -8,7 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
 from django.db.models.fields.files import FieldFile
 
-# Upload data that is exchanged with the frontend as json in the '<field>-uploads'
+# Upload data that is exchanged with the frontend as JSON in the '<field>-uploads'
 # input. Keep these in sync with the InitialFile types in
 # frontend/src/uploads/base_upload.ts.
 # Optional keys are in a subclass with total=False, because NotRequired needs Python 3.11.

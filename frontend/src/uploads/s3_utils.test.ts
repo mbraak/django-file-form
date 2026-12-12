@@ -44,7 +44,7 @@ afterAll(() => {
   server.close();
 });
 
-// Handle all requests to the endpoint, record them and respond with the given json
+// Handle all requests to the endpoint, record them and respond with the given JSON
 const recordRequests = (responseData: object) => {
   const onRequest = vi.fn<(request: ReceivedRequest) => void>();
 
@@ -309,7 +309,7 @@ describe("error status", () => {
         })
     }
   ])("$name rejects when the response is not ok", async ({ request }) => {
-    // A json body, so the error doesn't come from parsing the response
+    // A JSON body, so the error doesn't come from parsing the response
     server.use(
       http.all("http://s3_endpoint.net/*", () =>
         HttpResponse.json({ status: "permission denied" }, { status: 403 })

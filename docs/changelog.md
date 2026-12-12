@@ -31,11 +31,11 @@
 
 - Issue #1389 Improve accessibility.
   - Use buttons for cancel and delete
-  - Add aria role and aria label to progress bar
+  - Add ARIA role and ARIA label to progress bar
   - Announce status changes to screen readers
-  - Use 'list' aria role
+  - Use 'list' ARIA role
   - Make filename accessible by keyboard
-  - Use aria-describedby for error messages
+  - Use `aria-describedby` for error messages
 
 **5.0.1 (September 6 2026)**
 
@@ -46,7 +46,7 @@
 - Issue #1336: make the JavaScript bundle smaller.
   - It's now 46k (minified, not gzipped), which is 50% smaller.
   - Drop support for very old browsers.
-  - Rely on mime type support from the browser instead of using a library.
+  - Rely on MIME type support from the browser instead of using a library.
   - Replace glob library with custom code.
 - Replace `eventemitter3` with custom events.
   - The `addUpload`, `removeUpload` and `uploadComplete` events are dispatched on the form element.
@@ -117,7 +117,7 @@
 **3.4.4 (30 January 2023)**
 
 - Issue #588: remove temporary uploaded file when deleting a submitted upload
-- Issue #590: add the file id to the `onClick` handler
+- Issue #590: add the file ID to the `onClick` handler
 
 **3.4.3 (14 January 2023)**
 

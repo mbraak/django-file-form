@@ -1159,7 +1159,7 @@ class ViewTests(TestCase):
             "HTTP_UPLOAD_LENGTH": str(upload_length),
         }
 
-        # A form id and filename are required
+        # A form ID and filename are required
         metadata = {"formId": "form1", "filename": "test.txt", **(metadata or {})}
         headers["HTTP_UPLOAD_METADATA"] = encode_metadata(**metadata)
 

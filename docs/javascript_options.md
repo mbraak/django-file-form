@@ -28,9 +28,9 @@ The callbacks are:
   - Signature of callback is `function({ fileName, fieldName, id, type })`
     - `fileName`: the filename
     - `fieldName`: the name of the form field
-    - `id`: the id of the upload; `undefined` for a placeholder or an existing file
-      - For a tus upload, this is the id of the temporary uploaded file.
-      - For an S3 upload, this is the id of the S3 multipart upload.
+    - `id`: the ID of the upload; `undefined` for a placeholder or an existing file
+      - For a tus upload, this is the ID of the temporary uploaded file.
+      - For an S3 upload, this is the ID of the S3 multipart upload.
     - `type`:
       - `tus` or `uploadedTus`: a tus upload
       - `s3` or `uploadedS3`: an S3 upload
@@ -65,7 +65,7 @@ The `upload` parameter of the callbacks is an upload object of django-file-form.
   - `existing`: an existing file
 - `status`: `uploading`, `done` or `error`
 - `uploadIndex`: a number that identifies the upload within its form field
-- `getId()`: the id of the upload on the server; `undefined` when the upload isn't created yet
+- `getId()`: the ID of the upload on the server; `undefined` when the upload isn't created yet
 - `getSize()`: the size of the file in bytes, if it's known
 
 `onDelete` can receive any kind of upload; `onError`, `onProgress` and `onSuccess` receive a `tus` or `s3` upload.
