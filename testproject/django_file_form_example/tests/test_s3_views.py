@@ -2,6 +2,7 @@ import json
 import os
 from unittest import mock
 
+from botocore.exceptions import ClientError
 from django.contrib.auth.models import User
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 
@@ -145,6 +146,43 @@ class S3ViewTests(MockS3Mixin, TestCase):
 
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.json(), {"status": status})
+
+    def test_abort_unknown_upload(self):
+        response = Client().delete("/s3upload/unknown/?key=temp_uploads/test.txt")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"status": "Upload not found"})
+
+    def test_complete_unknown_upload(self):
+        # moto doesn't raise NoSuchUpload when completing an unknown upload, but S3 does
+        with mock.patch(
+            "django_file_form.s3_multipart.views.get_storage"
+        ) as get_storage:
+            client = get_storage.return_value.connection.meta.client
+            client.complete_multipart_upload.side_effect = ClientError(
+                {"Error": {"Code": "NoSuchUpload"}}, "CompleteMultipartUpload"
+            )
+
+            response = Client().post(
+                "/s3upload/unknown/complete?key=temp_uploads/test.txt",
+                data=json.dumps({"parts": [{"ETag": "abc", "PartNumber": 1}]}),
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"status": "Upload not found"})
+
+    def test_other_s3_errors_are_raised(self):
+        with mock.patch(
+            "django_file_form.s3_multipart.views.get_storage"
+        ) as get_storage:
+            client = get_storage.return_value.connection.meta.client
+            client.abort_multipart_upload.side_effect = ClientError(
+                {"Error": {"Code": "AccessDenied"}}, "AbortMultipartUpload"
+            )
+
+            with self.assertRaises(ClientError):
+                Client().delete("/s3upload/upload1/?key=temp_uploads/test.txt")
 
     def test_requests_without_key(self):
         data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()

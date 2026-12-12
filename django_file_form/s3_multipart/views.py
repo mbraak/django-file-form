@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from functools import wraps
 from typing import Any, TypedDict
 
+from botocore.exceptions import ClientError
 from django.http import HttpRequest, HttpResponseBase, JsonResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -48,6 +49,28 @@ def bad_request_if_invalid(view: View[P]) -> View[P]:
         except InvalidRequest as e:
             logger.info(f"Invalid S3 upload request: {e}")
             return JsonResponse({"status": str(e)}, status=400)
+
+    return wrapper
+
+
+def not_found_if_no_such_upload(view: View[P]) -> View[P]:
+    """
+    Return a json 404 response if S3 doesn't know the upload id, e.g. because the
+    upload was already aborted or completed
+    """
+
+    @wraps(view)
+    def wrapper(
+        request: HttpRequest, /, *args: P.args, **kwargs: P.kwargs
+    ) -> HttpResponseBase:
+        try:
+            return view(request, *args, **kwargs)
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") != "NoSuchUpload":
+                raise
+
+            logger.info(f"S3 upload not found: {e}")
+            return JsonResponse({"status": "Upload not found"}, status=404)
 
     return wrapper
 
@@ -147,6 +170,7 @@ def create_upload(request: HttpRequest) -> JsonResponse:
 @require_http_methods(["DELETE"])
 @permission_required
 @bad_request_if_invalid
+@not_found_if_no_such_upload
 def abort_upload(request: HttpRequest, upload_id: str) -> JsonResponse:
     logger.info("Abort upload")
     key = get_string(request.GET, "key")
@@ -191,6 +215,7 @@ def sign_upload_part(
 @require_POST
 @permission_required
 @bad_request_if_invalid
+@not_found_if_no_such_upload
 def complete_upload(request: HttpRequest, upload_id: str) -> JsonResponse:
     logger.info("Complete upload")
 
