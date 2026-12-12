@@ -1,4 +1,5 @@
 import os
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib import admin
@@ -13,7 +14,6 @@ from django.views.generic.base import ContextMixin
 from formtools.wizard.views import SessionWizardView
 
 from django_file_form.django_util import get_upload_path
-from django_file_form.type_util import with_typehint
 from django_file_form.uploaded_file import PlaceholderUploadedFile
 
 from . import forms
@@ -196,7 +196,13 @@ class WithCustomWidgetExample(PlaceholderView):
         return initial
 
 
-class FileModelFormMixin(with_typehint(ContextMixin)):
+if TYPE_CHECKING:
+    _ContextMixinBase = ContextMixin
+else:
+    _ContextMixinBase = object
+
+
+class FileModelFormMixin(_ContextMixinBase):
     template_name = "example_form.html"
     form_class = forms.ExampleModelForm
     model = Example
