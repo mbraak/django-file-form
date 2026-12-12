@@ -15,7 +15,8 @@ from .utils import file_form_upload_dir, get_available_name, get_storage
 logger = logging.getLogger(__name__)
 
 
-# Json request bodies sent by frontend/src/uploads/s3_upload.ts
+# Json request bodies sent by createMultipartUpload and completeMultipartUpload in
+# frontend/src/uploads/s3_utils.ts; keep these in sync with them
 
 
 class CreateUploadRequest(TypedDict):

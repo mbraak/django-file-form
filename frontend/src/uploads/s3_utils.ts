@@ -8,6 +8,9 @@ export interface MultipartUpload {
   uploadId: string;
 }
 
+// The request bodies of createMultipartUpload and completeMultipartUpload are
+// checked by the S3 views; keep them in sync with the TypedDicts in
+// django_file_form/s3_multipart/views.py
 export interface Part {
   ETag: string;
   PartNumber: number;
