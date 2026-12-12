@@ -82,7 +82,8 @@ def get_temp_storage_class() -> type[Storage]:
     storage_class = getattr(settings, "FILE_FORM_TEMP_STORAGE", None)
 
     if storage_class:
-        return import_string(storage_class)
+        imported_class: type[Storage] = import_string(storage_class)
+        return imported_class
     else:
         return FileSystemStorage
 

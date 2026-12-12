@@ -64,7 +64,8 @@ class FormData:
         if not raw_data:
             return []
 
-        return json.loads(raw_data)
+        uploads: list[InitialFile] = json.loads(raw_data)
+        return uploads
 
     @cached_property
     def _metadata(self) -> dict[str, Any]:

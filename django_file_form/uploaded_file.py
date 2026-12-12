@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 import os
 import uuid
-from typing import Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
@@ -80,12 +82,19 @@ class PlaceholderUploadedFile:
         }
 
 
-class UploadedTusFile(uploadedfile.UploadedFile):
+# Django's file classes are generic only in django-stubs, not at runtime
+if TYPE_CHECKING:
+    _UploadedFileBase = uploadedfile.UploadedFile[bytes]
+else:
+    _UploadedFileBase = uploadedfile.UploadedFile
+
+
+class UploadedTusFile(_UploadedFileBase):
     # Always set in __init__; UploadedFile allows None
     size: int
 
     def __init__(
-        self, file_id: str, metadata: Any = None, *, file: File, **kwargs: Any
+        self, file_id: str, metadata: Any = None, *, file: File[bytes], **kwargs: Any
     ) -> None:
         super().__init__(file=file, **kwargs)
 
@@ -110,7 +119,8 @@ try:
 
     from django_file_form.s3_multipart.utils import get_storage
 
-    class S3UploadedFileWithId(S3Boto3StorageFile):
+    # django-storages has no type information, so its classes are Any
+    class S3UploadedFileWithId(S3Boto3StorageFile):  # type: ignore[misc]
         def __init__(
             self,
             file_id: str,

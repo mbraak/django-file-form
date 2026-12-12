@@ -41,7 +41,7 @@ def bad_request_if_invalid(view: View[P]) -> View[P]:
 
     @wraps(view)
     def wrapper(
-        request: HttpRequest, *args: P.args, **kwargs: P.kwargs
+        request: HttpRequest, /, *args: P.args, **kwargs: P.kwargs
     ) -> HttpResponseBase:
         try:
             return view(request, *args, **kwargs)

@@ -26,7 +26,7 @@ def permission_required(view: View[P]) -> View[P]:
 
     @wraps(view)
     def wrapper(
-        request: HttpRequest, *args: P.args, **kwargs: P.kwargs
+        request: HttpRequest, /, *args: P.args, **kwargs: P.kwargs
     ) -> HttpResponseBase:
         try:
             check_permission(request)

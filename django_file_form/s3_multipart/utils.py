@@ -33,7 +33,8 @@ def get_endpoint_url() -> str | None:
 
 
 def file_form_upload_dir() -> str:
-    return setting("FILE_FORM_UPLOAD_DIR", "temp_uploads")
+    upload_dir: str = setting("FILE_FORM_UPLOAD_DIR", "temp_uploads")
+    return upload_dir
 
 
 def get_storage() -> S3Boto3Storage:

@@ -9,18 +9,22 @@ from .fields import UploadedFileField
 from .forms import FileFormMixin
 from .widgets import UploadWidget
 
+# ModelForm and ModelAdmin are generic only in django-stubs, not at runtime
+if TYPE_CHECKING:
+    _ModelFormBase = ModelForm[Any]
+    _ModelAdminBase = admin.ModelAdmin[Any]
+    _ModelAdminMixinBase = admin.ModelAdmin[Any]
+else:
+    _ModelFormBase = ModelForm
+    _ModelAdminBase = admin.ModelAdmin
+    _ModelAdminMixinBase = object
 
-class FileAdminForm(FileFormMixin, ModelForm):
+
+class FileAdminForm(FileFormMixin, _ModelFormBase):
     pass
 
 
-if TYPE_CHECKING:
-    _ModelAdminBase = admin.ModelAdmin
-else:
-    _ModelAdminBase = object
-
-
-class FileFormAdminMixin(_ModelAdminBase):
+class FileFormAdminMixin(_ModelAdminMixinBase):
     change_form_template = "django_file_form/admin_change_form.html"
     form = FileAdminForm
     formfield_overrides = {
@@ -50,5 +54,5 @@ class FileFormAdminMixin(_ModelAdminBase):
         form.delete_temporary_files()
 
 
-class FileFormAdmin(FileFormAdminMixin, admin.ModelAdmin):
+class FileFormAdmin(FileFormAdminMixin, _ModelAdminBase):
     pass

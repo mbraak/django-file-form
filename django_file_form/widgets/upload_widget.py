@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Mapping
 from typing import Any
 
@@ -12,7 +14,7 @@ class UploadWidget(BaseUploadWidget):
     def value_from_datadict(
         self,
         data: Mapping[str, Any],
-        files: MultiValueDict[str, UploadedFile],
+        files: MultiValueDict[str, UploadedFile[Any]],
         prefixed_field_name: str,
     ) -> Any:
         upload = super().value_from_datadict(data, files, prefixed_field_name)

@@ -97,14 +97,17 @@ files = ["django_file_form"]
 exclude = ["django_file_form/migrations/"]
 mypy_path = "testproject"
 plugins = ["mypy_django_plugin.main"]
-check_untyped_defs = true
-warn_unused_ignores = true
-warn_redundant_casts = true
+strict = true
 
 [[tool.mypy.overrides]]
 # Optional S3 dependencies without type information
 module = ["botocore.*", "storages.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The settings of the example project, which the Django plugin loads
+module = ["testproject.*"]
+ignore_errors = true
 
 [tool.django-stubs]
 django_settings_module = "testproject.settings"
