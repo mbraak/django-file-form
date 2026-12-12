@@ -829,6 +829,17 @@ class ViewTests(TestCase):
         response = self.do_patch(client, resource_id, b"abc", offset=0)
         self.assertEqual(response.status_code, 404)
 
+    def test_patch_when_metadata_expires(self):
+        client = Client()
+        resource_id = self.do_post(
+            client, upload_length=3, metadata={"filename": "test.txt"}
+        )
+        cache.delete(f"tus-uploads/{resource_id}/metadata")
+
+        response = self.do_patch(client, resource_id, b"abc", offset=0)
+        self.assertEqual(response.status_code, 410)
+        self.assertFalse(TemporaryUploadedFile.objects.filter(file_id=resource_id))
+
     def test_delete_during_upload(self):
         client = Client()
         resource_id = self.do_post(

@@ -1,4 +1,5 @@
 import os
+from typing import Any
 
 from botocore.exceptions import ClientError
 from django.utils.crypto import get_random_string
@@ -6,7 +7,7 @@ from storages.backends.s3boto3 import S3Boto3Storage
 from storages.utils import setting
 
 
-def lookup_env(names):
+def lookup_env(names: list[str]) -> str | None:
     """
     Look up for names in environment. Returns the first element
     found.
@@ -16,24 +17,26 @@ def lookup_env(names):
         if value:
             return value
 
+    return None
 
-def get_bucket_name():
+
+def get_bucket_name() -> str | None:
     return setting("AWS_STORAGE_BUCKET_NAME") or lookup_env(
         ["DJANGO_AWS_STORAGE_BUCKET_NAME"]
     )
 
 
-def get_endpoint_url():
+def get_endpoint_url() -> str | None:
     return setting("AWS_S3_ENDPOINT_URL") or lookup_env(
         ["AWS_S3_ENDPOINT_URL", "AWS_ENDPOINT_URL"]
     )
 
 
-def file_form_upload_dir():
+def file_form_upload_dir() -> str:
     return setting("FILE_FORM_UPLOAD_DIR", "temp_uploads")
 
 
-def get_storage():
+def get_storage() -> S3Boto3Storage:
     """
     Return an S3 storage configured from the django-storages settings.
 
@@ -48,9 +51,9 @@ def get_storage():
     )
 
 
-def exists(client, bucket_name, name):
+def exists(client: Any, bucket_name: str, name: str) -> bool:
     """
-    Check if key already exists in bucket.
+    Check if key already exists in bucket. client is a boto3 S3 client.
 
     Code adapted from storage.backends.s3boto3
     """
@@ -61,7 +64,7 @@ def exists(client, bucket_name, name):
         return False
 
 
-def get_alternative_name(file_root, file_ext):
+def get_alternative_name(file_root: str, file_ext: str) -> str:
     """
     Return an alternative filename, by adding an underscore and a random 7
     character alphanumeric string (before the file extension, if one
@@ -72,7 +75,7 @@ def get_alternative_name(file_root, file_ext):
     return f"{file_root}_{get_random_string(7)}{file_ext}"
 
 
-def get_available_name(client, bucket_name, name):
+def get_available_name(client: Any, bucket_name: str, name: str) -> str:
     """
     Return a filename that's free on the target storage system and
     available for new content to be written to.
