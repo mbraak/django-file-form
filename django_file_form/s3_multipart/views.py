@@ -1,11 +1,13 @@
 import json
 import logging
-from typing import TypedDict
+from collections.abc import Mapping
+from functools import wraps
+from typing import Any, TypedDict
 
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponseBase, JsonResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from django_file_form.django_util import permission_required
+from django_file_form.django_util import P, View, permission_required
 
 from .utils import file_form_upload_dir, get_available_name, get_storage
 
@@ -18,7 +20,7 @@ logger = logging.getLogger(__name__)
 class CreateUploadRequest(TypedDict):
     contentType: str
     filename: str
-    s3UploadDir: str
+    s3UploadDir: str | None
 
 
 class UploadedPart(TypedDict):
@@ -30,15 +32,99 @@ class CompleteUploadRequest(TypedDict):
     parts: list[UploadedPart]
 
 
+class InvalidRequest(Exception):
+    """The request isn't what the frontend sends, e.g. the json is invalid"""
+
+
+def bad_request_if_invalid(view: View[P]) -> View[P]:
+    """Return a json 400 response if the view raises InvalidRequest"""
+
+    @wraps(view)
+    def wrapper(
+        request: HttpRequest, *args: P.args, **kwargs: P.kwargs
+    ) -> HttpResponseBase:
+        try:
+            return view(request, *args, **kwargs)
+        except InvalidRequest as e:
+            logger.info(f"Invalid S3 upload request: {e}")
+            return JsonResponse({"status": str(e)}, status=400)
+
+    return wrapper
+
+
+def get_json_object(request: HttpRequest) -> dict[str, Any]:
+    try:
+        data = json.loads(request.body)
+    except ValueError as e:
+        raise InvalidRequest("Invalid json") from e
+
+    if not isinstance(data, dict):
+        raise InvalidRequest("Expected a json object")
+
+    return data
+
+
+def get_string(data: Mapping[str, Any], key: str) -> str:
+    value = data.get(key)
+
+    if not isinstance(value, str):
+        raise InvalidRequest(f"Missing or invalid {key}")
+
+    return value
+
+
+def parse_create_upload_request(request: HttpRequest) -> CreateUploadRequest:
+    data = get_json_object(request)
+
+    filename = get_string(data, "filename")
+    if not filename:
+        raise InvalidRequest("Missing or invalid filename")
+
+    # The upload dir is optional
+    s3_upload_dir = data.get("s3UploadDir")
+    if s3_upload_dir is not None and not isinstance(s3_upload_dir, str):
+        raise InvalidRequest("Missing or invalid s3UploadDir")
+
+    return {
+        "contentType": get_string(data, "contentType"),
+        "filename": filename,
+        "s3UploadDir": s3_upload_dir,
+    }
+
+
+def parse_uploaded_part(part: Any) -> UploadedPart:
+    if (
+        not isinstance(part, dict)
+        or not isinstance(part.get("ETag"), str)
+        # bool is a subclass of int
+        or not isinstance(part.get("PartNumber"), int)
+        or isinstance(part.get("PartNumber"), bool)
+    ):
+        raise InvalidRequest("Missing or invalid parts")
+
+    return {"ETag": part["ETag"], "PartNumber": part["PartNumber"]}
+
+
+def parse_complete_upload_request(request: HttpRequest) -> CompleteUploadRequest:
+    parts = get_json_object(request).get("parts")
+
+    # S3 needs at least one part to complete an upload
+    if not isinstance(parts, list) or not parts:
+        raise InvalidRequest("Missing or invalid parts")
+
+    return {"parts": [parse_uploaded_part(part) for part in parts]}
+
+
 @require_POST
 @permission_required
+@bad_request_if_invalid
 def create_upload(request: HttpRequest) -> JsonResponse:
     logger.info("Create upload")
 
+    json_body = parse_create_upload_request(request)
     storage = get_storage()
     client = storage.connection.meta.client
     bucket_name = storage.bucket_name
-    json_body: CreateUploadRequest = json.loads(request.body)
     filename = json_body["filename"]
     s3_upload_dir = json_body["s3UploadDir"]
     key = get_available_name(
@@ -60,12 +146,13 @@ def create_upload(request: HttpRequest) -> JsonResponse:
 
 @require_http_methods(["DELETE"])
 @permission_required
+@bad_request_if_invalid
 def abort_upload(request: HttpRequest, upload_id: str) -> JsonResponse:
     logger.info("Abort upload")
+    key = get_string(request.GET, "key")
     storage = get_storage()
     client = storage.connection.meta.client
     bucket_name = storage.bucket_name
-    key = request.GET["key"]
 
     client.abort_multipart_upload(
         Bucket=bucket_name,
@@ -77,15 +164,16 @@ def abort_upload(request: HttpRequest, upload_id: str) -> JsonResponse:
 
 @require_GET
 @permission_required
+@bad_request_if_invalid
 def sign_upload_part(
     request: HttpRequest, upload_id: str, part_number: int
 ) -> JsonResponse:
     logger.info("Generate presigned url")
 
+    key = get_string(request.GET, "key")
     storage = get_storage()
     client = storage.connection.meta.client
     bucket_name = storage.bucket_name
-    key = request.GET["key"]
     response = client.generate_presigned_url(
         ClientMethod="upload_part",
         Params={
@@ -102,15 +190,15 @@ def sign_upload_part(
 
 @require_POST
 @permission_required
+@bad_request_if_invalid
 def complete_upload(request: HttpRequest, upload_id: str) -> JsonResponse:
     logger.info("Complete upload")
 
+    key = get_string(request.GET, "key")
+    parts = parse_complete_upload_request(request)["parts"]
     storage = get_storage()
     client = storage.connection.meta.client
     bucket_name = storage.bucket_name
-    json_body: CompleteUploadRequest = json.loads(request.body)
-    key = request.GET["key"]
-    parts = json_body["parts"]
     response = client.complete_multipart_upload(
         Bucket=bucket_name,
         Key=key,

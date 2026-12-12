@@ -31,7 +31,7 @@ LOCK_POLL_INTERVAL = 0.1
 UploadMetadata = dict[str, str]
 
 # Cache keys of an upload, all prefixed with "tus-uploads/<resource_id>/":
-# - filename: str | None
+# - filename: str
 # - file_size: int
 # - offset: int
 # - metadata: UploadMetadata
@@ -91,7 +91,7 @@ def create_uploaded_file_in_db(
     field_name: str | None,
     file_id: str,
     form_id: str,
-    original_filename: str | None,
+    original_filename: str,
     uploaded_file: Path,
 ) -> None:
     values: dict[str, Any] = {

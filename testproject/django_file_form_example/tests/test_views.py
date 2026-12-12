@@ -157,7 +157,7 @@ class ViewTests(TestCase):
             "/upload/",
             HTTP_TUS_RESUMABLE="1.0.0",
             HTTP_UPLOAD_LENGTH="6",
-            HTTP_UPLOAD_METADATA=encode_metadata(formId="form1"),
+            HTTP_UPLOAD_METADATA=encode_metadata(filename="test.txt", formId="form1"),
         )
 
         self.assertEqual(response["Tus-Resumable"], "1.0.0")
@@ -186,7 +186,7 @@ class ViewTests(TestCase):
             "/upload/",
             HTTP_TUS_RESUMABLE="1.0.0",
             HTTP_UPLOAD_LENGTH="6",
-            HTTP_UPLOAD_METADATA=encode_metadata(formId="form1"),
+            HTTP_UPLOAD_METADATA=encode_metadata(filename="test.txt", formId="form1"),
         )
         after = time.time()
 
@@ -250,7 +250,9 @@ class ViewTests(TestCase):
                 "/upload/",
                 HTTP_TUS_RESUMABLE="1.0.0",
                 HTTP_UPLOAD_LENGTH="6",
-                HTTP_UPLOAD_METADATA=encode_metadata(formId="form1"),
+                HTTP_UPLOAD_METADATA=encode_metadata(
+                    filename="test.txt", formId="form1"
+                ),
             )
 
         self.assertEqual(response.status_code, 500)
@@ -757,12 +759,64 @@ class ViewTests(TestCase):
         response = self.do_patch(Client(), "unknown", b"abc", offset=0)
         self.assertEqual(response.status_code, 410)
 
-    def test_patch_without_filename(self):
+    def test_post_without_filename(self):
+        for metadata in [{"formId": "form1"}, {"formId": "form1", "filename": ""}]:
+            for upload_length in ["0", "6"]:
+                with self.subTest(metadata=metadata, upload_length=upload_length):
+                    response = Client().post(
+                        "/upload/",
+                        HTTP_TUS_RESUMABLE="1.0.0",
+                        HTTP_UPLOAD_LENGTH=upload_length,
+                        HTTP_UPLOAD_METADATA=encode_metadata(**metadata),
+                    )
+
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(
+                        response.reason_phrase, "Missing filename in Upload-Metadata"
+                    )
+                    self.assertFalse(response.has_header("Location"))
+
+        self.assertFalse(TemporaryUploadedFile.objects.exists())
+
+    def test_post_with_invalid_metadata(self):
+        valid_metadata = encode_metadata(filename="test.txt", formId="form1")
+        invalid_utf8 = base64.b64encode(b"\xff").decode("ascii")
+
+        for upload_metadata in [
+            f"{valid_metadata},fieldName abc",  # invalid base64 padding
+            f"{valid_metadata},fieldName {invalid_utf8}",
+        ]:
+            with self.subTest(upload_metadata=upload_metadata):
+                response = Client().post(
+                    "/upload/",
+                    HTTP_TUS_RESUMABLE="1.0.0",
+                    HTTP_UPLOAD_LENGTH="6",
+                    HTTP_UPLOAD_METADATA=upload_metadata,
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.reason_phrase, "Invalid Upload-Metadata")
+                self.assertFalse(response.has_header("Location"))
+
+    def test_patch_with_invalid_upload_offset(self):
         client = Client()
         resource_id = self.do_post(client, upload_length=3)
 
-        response = self.do_patch(client, resource_id, b"abc", offset=0)
-        self.assertEqual(response.status_code, 410)
+        for upload_offset in ["", "abc", "-1", "1.5", " 0", "+0", "\u00b2"]:
+            with self.subTest(upload_offset=upload_offset):
+                response = self.do_patch(
+                    client,
+                    resource_id,
+                    b"abc",
+                    offset=None,
+                    HTTP_UPLOAD_OFFSET=upload_offset,
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.reason_phrase, "Invalid Upload-Offset")
+
+        self.assertEqual(cache.get(f"tus-uploads/{resource_id}/offset"), 0)
+        self.assertEqual(get_upload_path().joinpath(resource_id).read_bytes(), b"")
 
     def test_patch_when_file_is_removed(self):
         client = Client()
@@ -1076,8 +1130,8 @@ class ViewTests(TestCase):
             "HTTP_UPLOAD_LENGTH": str(upload_length),
         }
 
-        # A form id is required
-        metadata = {"formId": "form1", **(metadata or {})}
+        # A form id and filename are required
+        metadata = {"formId": "form1", "filename": "test.txt", **(metadata or {})}
         headers["HTTP_UPLOAD_METADATA"] = encode_metadata(**metadata)
 
         response = client.post("/upload/", **headers)

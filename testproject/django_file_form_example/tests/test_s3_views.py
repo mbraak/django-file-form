@@ -90,6 +90,85 @@ class S3ViewTests(MockS3Mixin, TestCase):
         self.assertEqual(response.json(), {})
         self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
 
+    def test_create_upload_with_null_upload_dir(self):
+        response = self.create_upload(filename="test.txt", s3_upload_dir=None)
+
+        self.assertEqual(response.json()["key"], "temp_uploads/test.txt")
+
+    def test_create_upload_with_invalid_request(self):
+        valid = {"filename": "test.txt", "s3UploadDir": "dir1", "contentType": ""}
+
+        for body, status in [
+            ("abc", "Invalid json"),
+            ("[]", "Expected a json object"),
+            (json.dumps({**valid, "filename": ""}), "Missing or invalid filename"),
+            (json.dumps({**valid, "filename": 1}), "Missing or invalid filename"),
+            (json.dumps({**valid, "s3UploadDir": 1}), "Missing or invalid s3UploadDir"),
+            (
+                json.dumps({"filename": "test.txt", "s3UploadDir": "dir1"}),
+                "Missing or invalid contentType",
+            ),
+        ]:
+            with self.subTest(body=body):
+                response = Client().post(
+                    "/s3upload/", data=body, content_type="application/json"
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {"status": status})
+
+        self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
+
+    def test_complete_upload_with_invalid_request(self):
+        data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
+        url = f"/s3upload/{data['uploadId']}/complete?key={data['key']}"
+
+        for body, status in [
+            ("abc", "Invalid json"),
+            ("{}", "Missing or invalid parts"),
+            (json.dumps({"parts": []}), "Missing or invalid parts"),
+            (json.dumps({"parts": ["abc"]}), "Missing or invalid parts"),
+            (json.dumps({"parts": [{"PartNumber": 1}]}), "Missing or invalid parts"),
+            (
+                json.dumps({"parts": [{"ETag": "abc", "PartNumber": "1"}]}),
+                "Missing or invalid parts",
+            ),
+            (
+                json.dumps({"parts": [{"ETag": "abc", "PartNumber": True}]}),
+                "Missing or invalid parts",
+            ),
+        ]:
+            with self.subTest(body=body):
+                response = Client().post(
+                    url, data=body, content_type="application/json"
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {"status": status})
+
+    def test_requests_without_key(self):
+        data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
+        upload_id = data["uploadId"]
+        client = Client()
+
+        responses = [
+            client.get(f"/s3upload/{upload_id}/1"),
+            client.delete(f"/s3upload/{upload_id}/"),
+            client.post(
+                f"/s3upload/{upload_id}/complete",
+                data=json.dumps({"parts": [{"ETag": "abc", "PartNumber": 1}]}),
+                content_type="application/json",
+            ),
+        ]
+
+        for response in responses:
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json(), {"status": "Missing or invalid key"})
+
+        # The upload isn't aborted or completed
+        uploads = self.s3.list_multipart_uploads(Bucket=BUCKET_NAME)["Uploads"]
+        self.assertEqual([upload["UploadId"] for upload in uploads], [upload_id])
+
     @override_settings(FILE_FORM_MUST_LOGIN=True)
     def test_must_login(self):
         client = Client()

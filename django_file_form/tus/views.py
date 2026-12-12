@@ -70,6 +70,23 @@ def handle_options(view: View[P]) -> View[P]:
     return wrapper
 
 
+def parse_upload_metadata(upload_metadata: str) -> UploadMetadata:
+    """
+    Parse an Upload-Metadata header: comma separated pairs of a key and an optional
+    base64 encoded value. Raises ValueError if a value isn't valid base64 or utf-8.
+    """
+    metadata: UploadMetadata = {}
+
+    if upload_metadata:
+        for kv in upload_metadata.split(","):
+            # The value is optional, e.g. "is_confidential"
+            key, _, value = kv.partition(" ")
+            # binascii.Error and UnicodeDecodeError are subclasses of ValueError
+            metadata[key] = base64.b64decode(value).decode("utf-8")
+
+    return metadata
+
+
 @require_http_methods(["OPTIONS", "POST"])
 @handle_options
 @permission_required
@@ -80,14 +97,13 @@ def start_upload(request: HttpRequest) -> HttpResponse:
 
     response = get_tus_response()
 
-    metadata: UploadMetadata = {}
-    upload_metadata = request.META.get("HTTP_UPLOAD_METADATA", None)
-
-    if upload_metadata:
-        for kv in upload_metadata.split(","):
-            # The value is optional, e.g. "is_confidential"
-            key, _, value = kv.partition(" ")
-            metadata[key] = base64.b64decode(value).decode("utf-8")
+    try:
+        metadata = parse_upload_metadata(request.META.get("HTTP_UPLOAD_METADATA", ""))
+    except ValueError:
+        logger.info("TUS post invalid Upload-Metadata")
+        response.status_code = 400
+        response.reason_phrase = "Invalid Upload-Metadata"
+        return response
 
     logger.info(f"TUS post metadata={metadata}")
 
@@ -111,6 +127,13 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Missing formId in Upload-Metadata"
         return response
 
+    # The filename is needed to create the uploaded file record
+    if not metadata.get("filename"):
+        logger.info("TUS post without filename in Upload-Metadata")
+        response.status_code = 400
+        response.reason_phrase = "Missing filename in Upload-Metadata"
+        return response
+
     file_size = int(upload_length)
 
     max_upload_size = conf.get_max_upload_size()
@@ -129,7 +152,7 @@ def start_upload(request: HttpRequest) -> HttpResponse:
 
     cache.add(
         f"tus-uploads/{resource_id}/filename",
-        metadata.get("filename"),
+        metadata["filename"],
         conf.CACHE_TIMEOUT,
     )
     cache.add(f"tus-uploads/{resource_id}/file_size", file_size, conf.CACHE_TIMEOUT)
@@ -212,6 +235,20 @@ def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
         response.status_code = 415  # HTTP 415 Unsupported Media Type
         return response
 
+    # Without an Upload-Offset header the offset is 0
+    upload_offset = request.META.get("HTTP_UPLOAD_OFFSET", "0")
+
+    if not upload_offset.isascii() or not upload_offset.isdigit():
+        logger.info(
+            f"TUS patch resource_id={resource_id} invalid Upload-Offset={upload_offset}"
+        )
+        response = get_tus_response()
+        response.status_code = 400
+        response.reason_phrase = "Invalid Upload-Offset"
+        return response
+
+    file_offset = int(upload_offset)
+
     # Read the body before locking, so the lock isn't held while receiving the data
     chunk = request.body
 
@@ -228,7 +265,7 @@ def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
             response.status_code = 423  # HTTP 423 Locked
             return response
 
-        return write_chunk(request, resource_id, chunk)
+        return write_chunk(resource_id, file_offset, chunk)
 
 
 def check_chunk(
@@ -254,14 +291,12 @@ def check_chunk(
     return response
 
 
-def write_chunk(request: HttpRequest, resource_id: str, chunk: bytes) -> HttpResponse:
+def write_chunk(resource_id: str, file_offset: int, chunk: bytes) -> HttpResponse:
     response = get_tus_response()
 
     filename: str | None = cache.get(f"tus-uploads/{resource_id}/filename")
     metadata: UploadMetadata | None = cache.get(f"tus-uploads/{resource_id}/metadata")
     offset: int | None = cache.get(f"tus-uploads/{resource_id}/offset")
-
-    file_offset = int(request.META.get("HTTP_UPLOAD_OFFSET", 0))
 
     upload_file_path = to_path(safe_join(get_upload_path(), resource_id))
     if filename is None or metadata is None or not upload_file_path.exists():
@@ -325,9 +360,9 @@ def finish_upload(
     create_uploaded_file_in_db(
         field_name=metadata.get("fieldName"),
         file_id=resource_id,
-        # start_upload rejects an upload without formId
+        # start_upload rejects an upload without formId or filename
         form_id=metadata["formId"],
-        original_filename=metadata.get("filename"),
+        original_filename=metadata["filename"],
         uploaded_file=upload_file_path,
     )
 
