@@ -86,6 +86,11 @@ class UploadedFileTests(TestCase):
 
         self.assertIsNone(get_initial_data_from_uploaded_file(example.input_file))
 
+    def test_field_file_without_file(self):
+        example = Example.objects.create(title="abc")
+
+        self.assertIsNone(get_initial_data_from_uploaded_file(example.input_file))
+
 
 class S3UploadedFileTests(MockS3Mixin, TestCase):
     def test_s3_file(self):
