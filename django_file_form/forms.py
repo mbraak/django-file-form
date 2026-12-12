@@ -1,17 +1,22 @@
 import json
 import uuid
+from typing import TYPE_CHECKING, cast
 
 from django.forms import CharField, Form, HiddenInput
 from django.urls import reverse
 
 # UploadedFileField and MultipleUploadedFileField must be in this module because they are in the api
 from .fields import MultipleUploadedFileField, UploadedFileField  # noqa: F401
-from .type_util import with_typehint
 from .uploaded_file import get_initial_data_from_uploaded_file
 from .util import get_list
 
+if TYPE_CHECKING:
+    _FormBase = Form
+else:
+    _FormBase = object
 
-class FileFormMixin(with_typehint(Form)):
+
+class FileFormMixin(_FormBase):
     s3_upload_dir = None
 
     def __init__(self, *args, **kwargs):
@@ -130,7 +135,8 @@ class FileFormMixin(with_typehint(Form)):
             return
 
         for field_name in self._file_form_field_names():
-            field = self.fields[field_name]
+            # _file_form_field_names only returns fields that have get_file_data
+            field = cast(UploadedFileField, self.fields[field_name])
             prefixed_field_name = self.add_prefix(field_name)
 
             file_data = field.get_file_data(prefixed_field_name, form_id)

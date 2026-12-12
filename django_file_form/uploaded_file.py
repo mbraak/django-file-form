@@ -2,7 +2,7 @@ import os
 import uuid
 
 from django.core.exceptions import ImproperlyConfigured
-from django.core.files import uploadedfile
+from django.core.files import File, uploadedfile
 from django.db.models.fields.files import FieldFile
 
 
@@ -29,11 +29,11 @@ class PlaceholderUploadedFile:
 
 
 class UploadedTusFile(uploadedfile.UploadedFile):
-    def __init__(self, file_id, metadata=None, **kwargs):
-        super().__init__(**kwargs)
+    def __init__(self, file_id, metadata=None, *, file: File, **kwargs):
+        super().__init__(file=file, **kwargs)
 
         self.file_id = file_id
-        self.size = self.file.size
+        self.size = file.size
 
         self.is_placeholder = False
         self.is_s3direct = False
@@ -71,7 +71,7 @@ try:
 
 except (ImportError, ImproperlyConfigured):  # pragma: no cover
     # S3 is an optional feature but we keep the symbol
-    class S3UploadedFileWithId:
+    class S3UploadedFileWithId:  # type: ignore[no-redef]
         pass
 
 

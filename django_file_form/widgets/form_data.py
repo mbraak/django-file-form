@@ -1,7 +1,7 @@
 import json
+from collections.abc import Mapping
 from functools import cached_property
-
-from django.http import QueryDict
+from typing import Any
 
 from django_file_form.uploaded_file import PlaceholderUploadedFile, S3UploadedFileWithId
 from django_file_form.util import compact
@@ -28,7 +28,7 @@ def parse_placeholder_and_s3_upload(upload_data: dict):
 
 
 class FormData:
-    def __init__(self, form_data: QueryDict, prefixed_field_name: str):
+    def __init__(self, form_data: Mapping[str, Any], prefixed_field_name: str):
         self.form_data = form_data
         self.prefixed_field_name = prefixed_field_name
 

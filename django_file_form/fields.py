@@ -5,10 +5,11 @@ from django.forms.widgets import FILE_INPUT_CONTRADICTION
 from .models import TemporaryUploadedFile
 from .util import get_list
 from .widgets import UploadMultipleWidget, UploadWidget
+from .widgets.base_upload_widget import BaseUploadWidget
 
 
 class UploadedFileField(FileField):
-    widget = UploadWidget
+    widget: type[BaseUploadWidget] = UploadWidget
 
     def __init__(self, *, accept=None, **kwargs):
         self.accept = accept

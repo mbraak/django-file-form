@@ -1,10 +1,11 @@
+from typing import TYPE_CHECKING
+
 from django.contrib import admin
 from django.db import models
 from django.forms import Media, ModelForm
 
 from .fields import UploadedFileField
 from .forms import FileFormMixin
-from .type_util import with_typehint
 from .widgets import UploadWidget
 
 
@@ -12,7 +13,13 @@ class FileAdminForm(FileFormMixin, ModelForm):
     pass
 
 
-class FileFormAdminMixin(with_typehint(admin.ModelAdmin)):
+if TYPE_CHECKING:
+    _ModelAdminBase = admin.ModelAdmin
+else:
+    _ModelAdminBase = object
+
+
+class FileFormAdminMixin(_ModelAdminBase):
     change_form_template = "django_file_form/admin_change_form.html"
     form = FileAdminForm
     formfield_overrides = {

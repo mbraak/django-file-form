@@ -19,14 +19,14 @@ from .uploaded_file import (
 )
 
 
-class TemporaryUploadedFileManager(ModelManager):
+class TemporaryUploadedFileManager(ModelManager["TemporaryUploadedFile"]):
     def delete_unused_files(self, delete=True, now=None):
         now = now or timezone.now()
         deleted_files = []
 
         for t in self.get_queryset():
             if t.must_be_deleted(now):
-                deleted_files.append(Path(t.uploaded_file.name).name)
+                deleted_files.append(Path(t.uploaded_file.name or "").name)
 
                 if delete:
                     t.delete()
@@ -72,8 +72,10 @@ def get_upload_to(_instance, filename):
 
 
 def get_temp_storage_class():
-    if hasattr(settings, "FILE_FORM_TEMP_STORAGE"):
-        return import_string(settings.FILE_FORM_TEMP_STORAGE)
+    storage_class = getattr(settings, "FILE_FORM_TEMP_STORAGE", None)
+
+    if storage_class:
+        return import_string(storage_class)
     else:
         return FileSystemStorage
 
@@ -111,9 +113,9 @@ class TemporaryUploadedFile(models.Model):
         return str(self.original_filename or "")
 
     def delete(self, *args, **kwargs):
-        if self.uploaded_file and self.uploaded_file.storage.exists(
-            self.uploaded_file.name
-        ):
+        name = self.uploaded_file.name
+
+        if name and self.uploaded_file.storage.exists(name):
             self.uploaded_file.delete()
 
         super().delete(*args, **kwargs)

@@ -1,4 +1,7 @@
-from django.http import QueryDict
+from collections.abc import Mapping
+from typing import Any
+
+from django.core.files.uploadedfile import UploadedFile
 from django.utils.datastructures import MultiValueDict
 
 from .base_upload_widget import BaseUploadWidget
@@ -7,8 +10,11 @@ from .form_data import FormData
 
 class UploadWidget(BaseUploadWidget):
     def value_from_datadict(
-        self, data: QueryDict, files: MultiValueDict, prefixed_field_name: str
-    ):
+        self,
+        data: Mapping[str, Any],
+        files: MultiValueDict[str, UploadedFile],
+        prefixed_field_name: str,
+    ) -> Any:
         upload = super().value_from_datadict(data, files, prefixed_field_name)
 
         if upload:
