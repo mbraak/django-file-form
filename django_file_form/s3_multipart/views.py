@@ -37,6 +37,11 @@ class CompleteUploadRequest(TypedDict):
 class InvalidRequest(Exception):
     """The request isn't what the frontend sends, e.g. the json is invalid"""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        # The message that is sent to the client; it never contains exception details
+        self.message = message
+
 
 def bad_request_if_invalid(view: View[P]) -> View[P]:
     """Return a json 400 response if the view raises InvalidRequest"""
@@ -48,8 +53,8 @@ def bad_request_if_invalid(view: View[P]) -> View[P]:
         try:
             return view(request, *args, **kwargs)
         except InvalidRequest as e:
-            logger.info(f"Invalid S3 upload request: {e}")
-            return JsonResponse({"status": str(e)}, status=400)
+            logger.info(f"Invalid S3 upload request: {e.message}")
+            return JsonResponse({"status": e.message}, status=400)
 
     return wrapper
 
