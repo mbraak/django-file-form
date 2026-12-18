@@ -34,8 +34,8 @@
     return [extensions, mimeTypes];
   };
 
-  // Matches a mime type against a pattern from the accept attribute.
-  // The pattern is a full mime type ('text/plain') or uses a wildcard for the
+  // Matches a MIME type against a pattern from the accept attribute.
+  // The pattern is a full MIME type ('text/plain') or uses a wildcard for the
   // type or subtype ('image/*', '*/*').
   const matchesMimeType = (mimeType, pattern) => {
     const [type, subtype] = mimeType.split("/");
@@ -555,7 +555,7 @@
     }
   }
 
-  // Upload data that is exchanged with the server as json in the '<field>-uploads'
+  // Upload data that is exchanged with the server as JSON in the '<field>-uploads'
   // input. Keep these in sync with the TypedDicts in django_file_form/uploaded_file.py.
 
   // Wait times in ms before retrying a failed request; there is one retry for each value
@@ -606,7 +606,7 @@
   // - fetch rejects with a TypeError on a network error
   const isRetryableRequestError = error => error instanceof RequestError ? isRetryableStatus(error._status) : error instanceof TypeError;
 
-  // Reject if the response has an error status; otherwise return the json data
+  // Reject if the response has an error status; otherwise return the JSON data
   const getJsonData = async response => {
     if (!response.ok) {
       throw new RequestError(response.status);
@@ -917,7 +917,7 @@
     }
 
     // Retry uploading a part after a temporary error, or fail the upload.
-    // A retry requests a new url for the part, because the previous one may have expired.
+    // A retry requests a new URL for the part, because the previous one may have expired.
     _retryPartOrFail(upload, chunk, attempt, error, retryable) {
       if (this._stopped) {
         return;
@@ -1076,7 +1076,7 @@
    *
    * @author Dan Kogai (https://github.com/dankogai)
    */
-  const version = '3.9.8';
+  const version = '3.9.10';
   /**
    * @deprecated use lowercase `version`.
    */
@@ -1143,6 +1143,9 @@
   const cb_utob = (c) => {
       if (c.length < 2) {
           var cc = c.charCodeAt(0);
+          // a lone surrogate becomes U+FFFD, as TextEncoder does
+          if (cc >= 0xD800 && cc <= 0xDFFF)
+              cc = 0xFFFD;
           return cc < 0x80 ? c
               : cc < 0x800 ? (_fromCC(0xc0 | (cc >>> 6))
                   + _fromCC(0x80 | (cc & 0x3f)))
@@ -1217,7 +1220,8 @@
    */
   const atobPolyfill = (asc) => {
       // console.log('polyfilled');
-      asc = asc.replace(/\s+/g, '');
+      // like atob, skip ASCII whitespace only
+      asc = asc.replace(/[\t\n\f\r ]+/g, '');
       // checked by hand: a regexp that matches the whole string overflows
       // the stack on large input (#200)
       const pad = asc.slice(-2) === '==' ? 2 : asc.slice(-1) === '=' ? 1 : 0;
