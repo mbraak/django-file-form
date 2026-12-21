@@ -566,10 +566,10 @@
     type;
     uploadIndex;
     constructor({
-      name,
-      status,
-      type,
-      uploadIndex
+      _name: name,
+      _status: status,
+      _type: type,
+      _uploadIndex: uploadIndex
     }) {
       this.name = name;
       this.status = status;
@@ -704,9 +704,9 @@
   // The multipart upload after it is created
 
   class S3Upload extends BaseUpload$1 {
-    onError;
-    onProgress;
-    onSuccess;
+    _onError;
+    _onProgress;
+    _onSuccess;
 
     // Ends the wait for a retry early
     _cancelRetryWait;
@@ -725,18 +725,18 @@
     _uploadId;
     _uploading;
     constructor({
-      csrfToken,
-      endpoint,
-      file,
-      retryDelays,
-      s3UploadDir,
-      uploadIndex
+      _csrfToken: csrfToken,
+      _endpoint: endpoint,
+      _file: file,
+      _retryDelays: retryDelays,
+      _s3UploadDir: s3UploadDir,
+      _uploadIndex: uploadIndex
     }) {
       super({
-        name: file.name,
-        status: "uploading",
-        type: "s3",
-        uploadIndex
+        _name: file.name,
+        _status: "uploading",
+        _type: "s3",
+        _uploadIndex: uploadIndex
       });
       this._csrfToken = csrfToken;
       this._endpoint = endpoint;
@@ -758,9 +758,9 @@
       this._createdPromise = Promise.reject(new Error("Upload not created"));
       this._chunks = [];
       this._uploading = [];
-      this.onError = undefined;
-      this.onProgress = undefined;
-      this.onSuccess = undefined;
+      this._onError = undefined;
+      this._onProgress = undefined;
+      this._onSuccess = undefined;
       this._initChunks();
       this._createdPromise.catch(() => ({})); // silence uncaught rejection warning
     }
@@ -795,7 +795,7 @@
     getSize() {
       return this._file.size;
     }
-    start() {
+    _start() {
       void this._createUpload();
     }
     async _abortMultipartUpload() {
@@ -814,12 +814,12 @@
       return this._requestWithRetries(() => completeMultipartUpload({
         _csrfToken: this._csrfToken,
         _endpoint: this._endpoint,
-        _key: upload.key,
+        _key: upload._key,
         _parts: this._parts,
-        _uploadId: upload.uploadId
+        _uploadId: upload._uploadId
       })).then(() => {
-        if (this.onSuccess) {
-          this.onSuccess();
+        if (this._onSuccess) {
+          this._onSuccess();
         }
       }, err => {
         this._handleError(err);
@@ -840,8 +840,8 @@
         this._key = result.key;
         this._uploadId = result.uploadId;
         this._uploadParts({
-          key: result.key,
-          uploadId: result.uploadId
+          _key: result.key,
+          _uploadId: result.uploadId
         });
       }).catch(err => {
         this._handleError(err);
@@ -859,8 +859,8 @@
       // Remove the parts that are already uploaded from S3. This is cleanup, so a
       // failure is ignored; the upload has already failed.
       this._abortMultipartUpload().catch(() => undefined);
-      if (this.onError) {
-        this.onError(error);
+      if (this._onError) {
+        this._onError(error);
       } else {
         throw error;
       }
@@ -874,27 +874,27 @@
       for (let i = 0; i < this._file.size; i += chunkSize) {
         const end = Math.min(this._file.size, i + chunkSize);
         chunks.push({
-          blob: this._file.slice(i, end),
-          done: false,
-          partNumber: chunks.length + 1,
-          uploaded: 0
+          _blob: this._file.slice(i, end),
+          _done: false,
+          _partNumber: chunks.length + 1,
+          _uploaded: 0
         });
       }
       this._chunks = chunks;
     }
     _onPartComplete(upload, chunk, etag) {
-      chunk.done = true;
+      chunk._done = true;
       this._parts.push({
         ETag: etag,
-        PartNumber: chunk.partNumber
+        PartNumber: chunk._partNumber
       });
       this._uploadParts(upload);
     }
     _onPartProgress(chunk, sent) {
-      chunk.uploaded = sent;
-      if (this.onProgress) {
-        const totalUploaded = this._chunks.reduce((n, c) => n + c.uploaded, 0);
-        this.onProgress(totalUploaded, this._file.size);
+      chunk._uploaded = sent;
+      if (this._onProgress) {
+        const totalUploaded = this._chunks.reduce((n, c) => n + c._uploaded, 0);
+        this._onProgress(totalUploaded, this._file.size);
       }
     }
 
@@ -944,9 +944,9 @@
         result = await prepareUploadPart({
           _csrfToken: this._csrfToken,
           _endpoint: this._endpoint,
-          _key: upload.key,
-          _number: chunk.partNumber,
-          _uploadId: upload.uploadId
+          _key: upload._key,
+          _number: chunk._partNumber,
+          _uploadId: upload._uploadId
         });
       } catch (error) {
         this._retryPartOrFail(upload, chunk, attempt, error, isRetryableRequestError(error));
@@ -979,7 +979,7 @@
           this._retryPartOrFail(upload, chunk, attempt, new Error("Non 2xx"), isRetryableStatus(xhr.status));
           return;
         }
-        this._onPartProgress(chunk, chunk.blob.size);
+        this._onPartProgress(chunk, chunk._blob.size);
 
         // NOTE This must be allowed by CORS.
         const etag = xhr.getResponseHeader("ETag");
@@ -995,7 +995,7 @@
         // A network error
         this._retryPartOrFail(upload, chunk, attempt, new Error("Unknown error"), true);
       });
-      xhr.send(chunk.blob);
+      xhr.send(chunk._blob);
     }
 
     // Upload the parts one at a time; this is called when the upload is created and after each part is uploaded
@@ -1003,7 +1003,7 @@
       if (this._stopped) {
         return;
       }
-      const chunk = this._chunks.find(c => !c.done);
+      const chunk = this._chunks.find(c => !c._done);
       if (chunk) {
         void this._uploadPart(upload, chunk, 0);
       } else {
@@ -3500,27 +3500,27 @@
   });
 
   class TusUpload extends BaseUpload$1 {
-    onError;
-    onProgress;
-    onSuccess;
+    _onError;
+    _onProgress;
+    _onSuccess;
     _csrfToken;
     _id;
     _upload;
     constructor({
-      chunkSize,
-      csrfToken,
-      fieldName,
-      file,
-      formId,
-      retryDelays,
-      uploadIndex,
-      uploadUrl
+      _chunkSize: chunkSize,
+      _csrfToken: csrfToken,
+      _fieldName: fieldName,
+      _file: file,
+      _formId: formId,
+      _retryDelays: retryDelays,
+      _uploadIndex: uploadIndex,
+      _uploadUrl: uploadUrl
     }) {
       super({
-        name: file.name,
-        status: "uploading",
-        type: "tus",
-        uploadIndex
+        _name: file.name,
+        _status: "uploading",
+        _type: "tus",
+        _uploadIndex: uploadIndex
       });
       this._csrfToken = csrfToken;
       this._upload = new Upload(file, {
@@ -3538,9 +3538,9 @@
         onSuccess: this._handleSuccess,
         retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
       });
-      this.onError = undefined;
-      this.onProgress = undefined;
-      this.onSuccess = undefined;
+      this._onError = undefined;
+      this._onProgress = undefined;
+      this._onSuccess = undefined;
     }
     async abort() {
       await this._upload.abort(true);
@@ -3566,7 +3566,7 @@
     getSize() {
       return this._upload.file.size;
     }
-    start() {
+    _start() {
       this._upload.start();
     }
     _addCsrTokenToRequest = request => {
@@ -3579,39 +3579,39 @@
       }
     };
     _handleError = error => {
-      if (this.onError) {
-        this.onError(error);
+      if (this._onError) {
+        this._onError(error);
       } else {
         throw error;
       }
     };
     _handleProgress = (bytesUploaded, bytesTotal) => {
-      if (this.onProgress) {
-        this.onProgress(bytesUploaded, bytesTotal);
+      if (this._onProgress) {
+        this._onProgress(bytesUploaded, bytesTotal);
       }
     };
     _handleSuccess = () => {
-      if (this.onSuccess) {
-        this.onSuccess();
+      if (this._onSuccess) {
+        this._onSuccess();
       }
     };
   }
 
   class BaseUploadedFile extends BaseUpload$1 {
-    size;
+    _size;
     constructor({
-      name,
-      size,
-      type,
-      uploadIndex
+      _name: name,
+      _size: size,
+      _type: type,
+      _uploadIndex: uploadIndex
     }) {
       super({
-        name,
-        status: "done",
-        type,
-        uploadIndex
+        _name: name,
+        _status: "done",
+        _type: type,
+        _uploadIndex: uploadIndex
       });
-      this.size = size;
+      this._size = size;
     }
     abort() {
       return Promise.resolve();
@@ -3620,28 +3620,28 @@
       return Promise.resolve();
     }
     getSize() {
-      return this.size;
+      return this._size;
     }
   }
   class PlaceholderFile extends BaseUploadedFile {
-    id;
+    _id;
     constructor(initialFile, uploadIndex) {
       super({
-        name: initialFile.name,
-        size: initialFile.size,
-        type: "placeholder",
-        uploadIndex
+        _name: initialFile.name,
+        _size: initialFile.size,
+        _type: "placeholder",
+        _uploadIndex: uploadIndex
       });
-      this.id = initialFile.id;
+      this._id = initialFile.id;
     }
     getId() {
       return undefined;
     }
     getInitialFile() {
       return {
-        id: this.id,
+        id: this._id,
         name: this.name,
-        size: this.size,
+        size: this._size,
         type: "placeholder"
       };
     }
@@ -3649,10 +3649,10 @@
   class ExistingFile extends BaseUploadedFile {
     constructor(initialFile, uploadIndex) {
       super({
-        name: initialFile.name,
-        size: initialFile.size,
-        type: "existing",
-        uploadIndex
+        _name: initialFile.name,
+        _size: initialFile.size,
+        _type: "existing",
+        _uploadIndex: uploadIndex
       });
     }
     getId() {
@@ -3661,68 +3661,68 @@
     getInitialFile() {
       return {
         name: this.name,
-        size: this.size,
+        size: this._size,
         type: "existing"
       };
     }
   }
   class UploadedS3File extends BaseUploadedFile {
-    id;
-    key;
+    _id;
+    _key;
     constructor(initialFile, uploadIndex) {
       super({
-        name: initialFile.original_name || initialFile.name,
-        size: initialFile.size,
-        type: "uploadedS3",
-        uploadIndex
+        _name: initialFile.original_name || initialFile.name,
+        _size: initialFile.size,
+        _type: "uploadedS3",
+        _uploadIndex: uploadIndex
       });
-      this.id = initialFile.id;
-      this.key = initialFile.name;
+      this._id = initialFile.id;
+      this._key = initialFile.name;
     }
     getId() {
-      return this.id;
+      return this._id;
     }
     getInitialFile() {
       return {
-        id: this.id,
-        name: this.key,
+        id: this._id,
+        name: this._key,
         original_name: this.name,
-        size: this.size,
+        size: this._size,
         type: "s3"
       };
     }
   }
   class UploadedTusFile extends BaseUploadedFile {
-    csrfToken;
-    id;
-    url;
+    _csrfToken;
+    _id;
+    _url;
     constructor({
-      csrfToken,
-      initialFile,
-      uploadIndex,
-      uploadUrl
+      _csrfToken: csrfToken,
+      _initialFile: initialFile,
+      _uploadIndex: uploadIndex,
+      _uploadUrl: uploadUrl
     }) {
       super({
-        name: initialFile.name,
-        size: initialFile.size,
-        type: "uploadedTus",
-        uploadIndex
+        _name: initialFile.name,
+        _size: initialFile.size,
+        _type: "uploadedTus",
+        _uploadIndex: uploadIndex
       });
-      this.csrfToken = csrfToken;
-      this.id = initialFile.id;
-      this.url = `${uploadUrl}${initialFile.id}`;
+      this._csrfToken = csrfToken;
+      this._id = initialFile.id;
+      this._url = `${uploadUrl}${initialFile.id}`;
     }
     async delete() {
-      await deleteUpload(this.url, this.csrfToken);
+      await deleteUpload(this._url, this._csrfToken);
     }
     getId() {
-      return this.id;
+      return this._id;
     }
     getInitialFile() {
       return {
-        id: this.id,
+        id: this._id,
         name: this.name,
-        size: this.size,
+        size: this._size,
         type: "tus",
         url: ""
       };
@@ -3743,10 +3743,10 @@
         return new UploadedS3File(initialFile, uploadIndex);
       case "tus":
         return new UploadedTusFile({
-          csrfToken,
-          initialFile,
-          uploadIndex,
-          uploadUrl
+          _csrfToken: csrfToken,
+          _initialFile: initialFile,
+          _uploadIndex: uploadIndex,
+          _uploadUrl: uploadUrl
         });
     }
   };
@@ -4049,23 +4049,23 @@
         } = this;
         if (s3UploadDir != null) {
           return new S3Upload({
-            csrfToken,
-            endpoint: uploadUrl,
-            file,
-            retryDelays: this._retryDelays,
-            s3UploadDir,
-            uploadIndex: newUploadIndex
+            _csrfToken: csrfToken,
+            _endpoint: uploadUrl,
+            _file: file,
+            _retryDelays: this._retryDelays,
+            _s3UploadDir: s3UploadDir,
+            _uploadIndex: newUploadIndex
           });
         } else {
           return new TusUpload({
-            chunkSize: this._chunkSize,
-            csrfToken: this._csrfToken,
-            fieldName,
-            file,
-            formId,
-            retryDelays: this._retryDelays,
-            uploadIndex: newUploadIndex,
-            uploadUrl
+            _chunkSize: this._chunkSize,
+            _csrfToken: this._csrfToken,
+            _fieldName: fieldName,
+            _file: file,
+            _formId: formId,
+            _retryDelays: this._retryDelays,
+            _uploadIndex: newUploadIndex,
+            _uploadUrl: uploadUrl
           });
         }
       };
@@ -4085,16 +4085,16 @@
         await this._removeExistingUpload(existingUpload);
       }
       const upload = createUpload();
-      upload.onError = error => {
+      upload._onError = error => {
         this._handleError(upload, error);
       };
-      upload.onProgress = (bytesUploaded, bytesTotal) => {
+      upload._onProgress = (bytesUploaded, bytesTotal) => {
         this._handleProgress(upload, bytesUploaded, bytesTotal);
       };
-      upload.onSuccess = () => {
+      upload._onSuccess = () => {
         this._handleSuccess(upload);
       };
-      upload.start();
+      upload._start();
       this._uploads.push(upload);
       const element = renderer._addNewUpload(fileName, newUploadIndex);
       this._emitEvent("addUpload", element, upload);
@@ -4213,6 +4213,10 @@
       });
     }
   };
+
+  // The detail of the addUpload, removeUpload and uploadComplete events is public
+  // API. Exporting the type keeps its names in the bundle (see the entry option of
+  // babel-plugin-prefix-private-members).
 
   window.autoInitFileForms = autoInitFileForms;
   window.initFormSet = initFormSet;
