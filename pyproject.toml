@@ -55,7 +55,7 @@ ci = [
     "coverage==7.16.2",
     "django-stubs[compatible-mypy]==6.1.2",
     "mypy==2.4.1",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
 ]
 docs = [
     "mkdocs-materialx==10.2.3",
