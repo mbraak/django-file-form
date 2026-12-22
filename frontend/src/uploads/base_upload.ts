@@ -75,6 +75,10 @@ abstract class BaseUpload {
   }
 
   public abstract getId(): string | undefined;
+  /**
+   * Not part of the public API, so its name may be mangled.
+   * @internal
+   */
   public abstract getInitialFile(): InitialFile;
   public abstract getSize(): number | undefined;
 }
