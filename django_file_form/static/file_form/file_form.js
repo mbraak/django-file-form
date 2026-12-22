@@ -582,6 +582,11 @@
     async delete() {
       //
     }
+
+    /**
+     * Not part of the public API, so its name may be mangled.
+     * @internal
+     */
   };
 
   // The request bodies of createMultipartUpload and completeMultipartUpload are
@@ -783,7 +788,7 @@
     getId() {
       return this._uploadId ?? undefined;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._uploadId ?? "",
         name: this._key ?? "",
@@ -2518,7 +2523,7 @@
     getId() {
       return this._id;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this.name,
@@ -2601,7 +2606,7 @@
     getId() {
       return undefined;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this.name,
@@ -2622,7 +2627,7 @@
     getId() {
       return undefined;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         name: this.name,
         size: this._size,
@@ -2646,7 +2651,7 @@
     getId() {
       return this._id;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this._key,
@@ -2682,7 +2687,7 @@
     getId() {
       return this._id;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this.name,
@@ -3002,7 +3007,7 @@
       if (!input) {
         return;
       }
-      const placeholdersInfo = this._uploads.map(upload => upload.getInitialFile());
+      const placeholdersInfo = this._uploads.map(upload => upload._getInitialFile());
       input.value = JSON.stringify(placeholdersInfo);
     }
     async _uploadFile(file) {
