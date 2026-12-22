@@ -1,0 +1,11 @@
+{
+  // For babel-plugin-prefix-private-members: resolve tus-js-client to its source,
+  // so that its names can be mangled. Not in tsconfig.json, because tsc would then
+  // check the source of tus-js-client with the options of this project.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "tus-js-client": ["./node_modules/tus-js-client/lib/browser/index.ts"]
+    }
+  }
+}
