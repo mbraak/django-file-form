@@ -2503,6 +2503,8 @@
         onError: this._handleError,
         onProgress: this._handleProgress,
         onSuccess: this._handleSuccess,
+        // Don't leave an entry in localStorage for every uploaded file
+        removeFingerprintOnSuccess: true,
         retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
       });
       this._onError = undefined;
