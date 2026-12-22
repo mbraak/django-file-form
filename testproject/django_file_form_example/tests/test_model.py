@@ -74,7 +74,7 @@ class ModelTests(TestCase):
                 output = call_delete_unused_files_command()
                 self.assertEqual(
                     output.strip(),
-                    f"Deleted files: {Path(uploaded_file.uploaded_file.name).name}",
+                    f"Deleted files: {Path(str(uploaded_file.uploaded_file)).name}",
                 )
                 self.assertEqual(TemporaryUploadedFile.objects.count(), 0)
             finally:

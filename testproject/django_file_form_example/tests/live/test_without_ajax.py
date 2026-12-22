@@ -5,6 +5,7 @@ from django_file_form_example.tests.utils.page import Page
 
 class LiveTestCase(BaseLiveTestCase):
     page_class = Page
+    page: Page
 
     def test_submit_single(self):
         page = self.page
@@ -42,7 +43,7 @@ class LiveTestCase(BaseLiveTestCase):
 
         self.assertEqual(Example2.objects.count(), 1)
 
-        example2 = Example2.objects.first()
+        example2 = Example2.objects.get()
         self.assertEqual(example2.title, "abc")
 
         self.assertSetEqual(

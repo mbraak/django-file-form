@@ -1,7 +1,9 @@
+import alias from "@rollup/plugin-alias";
 import babel from "@rollup/plugin-babel";
 import commonjs from "@rollup/plugin-commonjs";
 import resolve from "@rollup/plugin-node-resolve";
 import terser from "@rollup/plugin-terser";
+import { fileURLToPath } from "node:url";
 
 const skipCompressJs = Boolean(process.env.SKIP_COMPRESS_JS);
 const includeCoverage = Boolean(process.env.COVERAGE);
@@ -22,6 +24,23 @@ const babelConfigFile = includeCoverage
   : "./babel.config.json";
 
 const plugins = [
+  alias({
+    entries: [
+      // Smaller replacements for packages that tus-js-client uses for one function
+      {
+        find: "js-base64",
+        replacement: fileURLToPath(
+          new URL("src/shims/js_base64.ts", import.meta.url)
+        )
+      },
+      {
+        find: "url-parse",
+        replacement: fileURLToPath(
+          new URL("src/shims/url_parse.ts", import.meta.url)
+        )
+      }
+    ]
+  }),
   resolve({ browser: true, extensions: [".js", ".ts"] }),
   commonjs(),
   babel({

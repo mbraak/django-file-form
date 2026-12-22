@@ -590,7 +590,7 @@ describe("retries", () => {
 
     expect(onError).not.toHaveBeenCalled();
     expect(putRequest).toHaveBeenCalledTimes(2);
-    // A new url is requested for the retry
+    // A new URL is requested for the retry
     expect(urlRequest).toHaveBeenCalledTimes(2);
   });
 

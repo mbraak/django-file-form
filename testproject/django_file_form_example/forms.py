@@ -24,6 +24,7 @@ class BaseForm(FileFormMixin, Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
 
         if not cleaned_data["title"]:
             raise ValidationError("Title field is required")

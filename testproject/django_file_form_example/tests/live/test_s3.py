@@ -1,9 +1,13 @@
 import threading
+from typing import Any
 
 import boto3
 from django.test import override_settings
 from flask_cors import CORS
-from moto.server import DomainDispatcherApplication, create_backend_app
+from moto.moto_server.werkzeug_app import (
+    DomainDispatcherApplication,
+    create_backend_app,
+)
 from selenium.webdriver.common.by import By
 from werkzeug.serving import BaseWSGIServer, make_server
 
@@ -45,6 +49,11 @@ class S3ServerThread(threading.Thread):
 )
 class S3TestCase(BaseLiveTestCase):
     page_class = Page
+    page: Page
+    # Set in setUpClass; boto3 has no type information
+    thread: "S3ServerThread"
+    bucket: Any
+    s3: Any
 
     @classmethod
     def setUpClass(cls):

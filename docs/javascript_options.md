@@ -7,7 +7,7 @@ initUploadFields(formDomElement, options);
 ```
 
 - `formDomElement` (required); for example `document.getElementById("example-form")`
-- options (optional)
+- `options` (optional)
   - `callbacks`: callbacks for things like upload progress and errors.
   - `chunkSize`: the maximum size of an upload. Default is 2.5 MB.
     - Note that Django limits the size of a request. See https://docs.djangoproject.com/en/4.1/ref/settings/#data-upload-max-memory-size.
@@ -28,10 +28,10 @@ The callbacks are:
   - Signature of callback is `function({ fileName, fieldName, id, type })`
     - `fileName`: the filename
     - `fieldName`: the name of the form field
-    - id: the id of the upload; `undefined` for a placeholder or an existing file
-      - For a tus upload, this is the id of the temporary uploaded file.
-      - For an S3 upload, this is the id of the S3 multipart upload.
-    - type:
+    - `id`: the ID of the upload; `undefined` for a placeholder or an existing file
+      - For a tus upload, this is the ID of the temporary uploaded file.
+      - For an S3 upload, this is the ID of the S3 multipart upload.
+    - `type`:
       - `tus` or `uploadedTus`: a tus upload
       - `s3` or `uploadedS3`: an S3 upload
       - `placeholder`: a placeholder
@@ -65,7 +65,7 @@ The `upload` parameter of the callbacks is an upload object of django-file-form.
   - `existing`: an existing file
 - `status`: `uploading`, `done` or `error`
 - `uploadIndex`: a number that identifies the upload within its form field
-- `getId()`: the id of the upload on the server; `undefined` when the upload isn't created yet
+- `getId()`: the ID of the upload on the server; `undefined` when the upload isn't created yet
 - `getSize()`: the size of the file in bytes, if it's known
 
 `onDelete` can receive any kind of upload; `onError`, `onProgress` and `onSuccess` receive a `tus` or `s3` upload.

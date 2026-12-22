@@ -148,6 +148,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
             {
                 "id": "id1",
                 "name": "temp_uploads/dir1/test.txt",
+                "original_name": "test.txt",
                 "size": 3,
                 "type": "s3",
             },

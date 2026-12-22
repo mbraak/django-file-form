@@ -9,6 +9,7 @@
     "formtools",
     "labelledby",
     "nocase",
+    "redef",
     "resumable",
     "typehint",
     "valuenow"

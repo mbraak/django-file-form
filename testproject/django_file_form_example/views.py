@@ -1,10 +1,15 @@
+from __future__ import annotations
+
 import os
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model, login
 from django.core.files.storage import FileSystemStorage
+from django.db.models import Model
 from django.db.models.fields.files import FieldFile
+from django.forms import BaseForm, ModelForm
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -13,7 +18,6 @@ from django.views.generic.base import ContextMixin
 from formtools.wizard.views import SessionWizardView
 
 from django_file_form.django_util import get_upload_path
-from django_file_form.type_util import with_typehint
 from django_file_form.uploaded_file import PlaceholderUploadedFile
 
 from . import forms
@@ -123,7 +127,7 @@ class FormSetExampleView(BaseFormView):
 
 
 class PlaceholderView(BaseFormView):
-    form_class = forms.PlaceholderExampleForm
+    form_class: type[BaseForm] | None = forms.PlaceholderExampleForm
     template_name = "placeholder_form.html"
 
     def get_initial(self):
@@ -196,10 +200,17 @@ class WithCustomWidgetExample(PlaceholderView):
         return initial
 
 
-class FileModelFormMixin(with_typehint(ContextMixin)):
-    template_name = "example_form.html"
-    form_class = forms.ExampleModelForm
-    model = Example
+if TYPE_CHECKING:
+    _ContextMixinBase = ContextMixin
+else:
+    _ContextMixinBase = object
+
+
+class FileModelFormMixin(_ContextMixinBase):
+    # The same types as in Django's view mixins, so subclasses can override them
+    template_name: str | None = "example_form.html"
+    form_class: type[ModelForm[Any]] | None = forms.ExampleModelForm
+    model: type[Model] = Example
 
     def get_context_data(self, **kwargs):
         kwargs["custom_js_files"] = ["example_form.js"]
@@ -234,8 +245,8 @@ class EditModelFormView(FileModelFormMixin, generic.UpdateView):
 
 
 class FileModelFormMultipleMixin(FileModelFormMixin):
-    form_class = forms.ExampleMultipleModelForm
-    model = Example2
+    form_class: type[ModelForm[Any]] | None = forms.ExampleMultipleModelForm
+    model: type[Model] = Example2
 
     def form_valid(self, form):
         instance = form.save()

@@ -1,4 +1,6 @@
-from django.core.management.base import BaseCommand
+from typing import Any
+
+from django.core.management.base import BaseCommand, CommandParser
 
 from django_file_form.models import TemporaryUploadedFile
 
@@ -6,14 +8,14 @@ from django_file_form.models import TemporaryUploadedFile
 class Command(BaseCommand):
     help = "Removes temporary uploaded files and records. Deletes if the file is created at least one day ago."
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
             "--dry-run",
             action="store_true",
             help="Show which files would be deleted, without deleting them.",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         dry_run = options["dry_run"]
 
         deleted_files = TemporaryUploadedFile.objects.delete_unused_files(

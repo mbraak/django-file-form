@@ -7,18 +7,8 @@
     [
       "prefix-private-members",
       {
-        "excludeClasses": [
-          "BaseUpload",
-          "BaseUploadedFile",
-          "ExistingFile",
-          "PlaceholderFile",
-          "S3Upload",
-          "TusUpload",
-          "UploadedS3File",
-          "UploadedTusFile"
-        ],
-        "prefixParameterKeys": true,
-        "prefixPublicMembers": true
+        "entry": "src/file_form.ts",
+        "prefixParameterKeys": true
       }
     ],
     "@babel/plugin-transform-runtime"

@@ -1,4 +1,5 @@
 import os
+from typing import TYPE_CHECKING
 from unittest import mock
 
 import boto3
@@ -9,7 +10,13 @@ BUCKET_NAME = "bucket1"
 REGION_NAME = "eu-west-1"
 
 
-class MockS3Mixin:
+if TYPE_CHECKING:
+    from django.test import SimpleTestCase as _TestCaseBase
+else:
+    _TestCaseBase = object
+
+
+class MockS3Mixin(_TestCaseBase):
     """
     Run each test against an in-process moto S3 with an empty bucket.
 

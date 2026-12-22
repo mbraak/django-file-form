@@ -18,8 +18,8 @@ const parseInputAccept = (inputAccept: string): [string[], string[]] => {
   return [extensions, mimeTypes];
 };
 
-// Matches a mime type against a pattern from the accept attribute.
-// The pattern is a full mime type ('text/plain') or uses a wildcard for the
+// Matches a MIME type against a pattern from the accept attribute.
+// The pattern is a full MIME type ('text/plain') or uses a wildcard for the
 // type or subtype ('image/*', '*/*').
 const matchesMimeType = (mimeType: string, pattern: string): boolean => {
   const [type, subtype] = mimeType.split("/");

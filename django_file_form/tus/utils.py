@@ -4,8 +4,10 @@ import hashlib
 import os
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from django.conf import settings
 from django.core.cache import caches
@@ -24,8 +26,20 @@ LOCK_TIMEOUT = 60
 
 LOCK_POLL_INTERVAL = 0.1
 
+# Key/value pairs from the Upload-Metadata header. The frontend sends filename, formId
+# and fieldName; other keys are allowed.
+UploadMetadata = dict[str, str]
 
-def acquire_lock(lock_key, token, wait):
+# Cache keys of an upload, all prefixed with "tus-uploads/<resource_id>/":
+# - filename: str
+# - file_size: int
+# - offset: int
+# - metadata: UploadMetadata
+# - expires: float (unix time)
+# - lock: str (token of the request that holds the lock)
+
+
+def acquire_lock(lock_key: str, token: str, wait: float) -> bool:
     deadline = time.monotonic() + wait
 
     while not cache.add(lock_key, token, LOCK_TIMEOUT):
@@ -38,7 +52,7 @@ def acquire_lock(lock_key, token, wait):
 
 
 @contextmanager
-def lock_resource(resource_id, wait=0):
+def lock_resource(resource_id: str, wait: float = 0) -> Iterator[bool]:
     """
     Lock an upload resource, so concurrent requests can't change it at the same time.
 
@@ -61,7 +75,7 @@ def lock_resource(resource_id, wait=0):
             cache.delete(lock_key)
 
 
-def remove_resource_from_cache(resource_id):
+def remove_resource_from_cache(resource_id: str) -> None:
     cache.delete_many(
         [
             f"tus-uploads/{resource_id}/file_size",
@@ -74,9 +88,13 @@ def remove_resource_from_cache(resource_id):
 
 
 def create_uploaded_file_in_db(
-    field_name, file_id, form_id, original_filename, uploaded_file
-):
-    values = {
+    field_name: str | None,
+    file_id: str,
+    form_id: str,
+    original_filename: str,
+    uploaded_file: Path,
+) -> None:
+    values: dict[str, Any] = {
         "file_id": file_id,
         "form_id": form_id,
         "original_filename": original_filename,
@@ -93,7 +111,9 @@ def create_uploaded_file_in_db(
         create_uploaded_file_in_db_with_copy(values, uploaded_file)
 
 
-def create_uploaded_file_in_db_with_copy(values, uploaded_file):
+def create_uploaded_file_in_db_with_copy(
+    values: dict[str, Any], uploaded_file: Path
+) -> None:
     with open(uploaded_file, "rb") as fh:
         values["uploaded_file"] = File(file=fh, name=uploaded_file.name)
         TemporaryUploadedFile.objects.create(**values)
@@ -101,7 +121,9 @@ def create_uploaded_file_in_db_with_copy(values, uploaded_file):
     os.remove(uploaded_file)
 
 
-def create_uploaded_file_in_db_with_move(values, uploaded_file):
+def create_uploaded_file_in_db_with_move(
+    values: dict[str, Any], uploaded_file: Path
+) -> None:
     values["uploaded_file"] = str(uploaded_file.relative_to(Path(settings.MEDIA_ROOT)))
 
     TemporaryUploadedFile.objects.create(**values)
@@ -119,7 +141,7 @@ class InvalidChecksumHeader(ValueError):
     pass
 
 
-def checksum_matches(upload_checksum, chunk):
+def checksum_matches(upload_checksum: str, chunk: bytes) -> bool:
     """
     Check the Upload-Checksum header of a patch request ("<algorithm> <base64 digest>").
 
@@ -144,7 +166,7 @@ def checksum_matches(upload_checksum, chunk):
     return chunk_hash.digest() == digest
 
 
-def get_tus_response():
+def get_tus_response() -> HttpResponse:
     response = HttpResponse()
     response["Tus-Resumable"] = tus_api_version
     response["Tus-Version"] = ",".join(tus_api_version_supported)
@@ -153,7 +175,7 @@ def get_tus_response():
 
     max_upload_size = conf.get_max_upload_size()
     if max_upload_size is not None:
-        response["Tus-Max-Size"] = max_upload_size
+        response["Tus-Max-Size"] = str(max_upload_size)
 
     response["Cache-Control"] = "no-store"
 

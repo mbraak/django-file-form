@@ -302,7 +302,7 @@ class S3Upload extends BaseUpload {
   }
 
   // Retry uploading a part after a temporary error, or fail the upload.
-  // A retry requests a new url for the part, because the previous one may have expired.
+  // A retry requests a new URL for the part, because the previous one may have expired.
   private retryPartOrFail(
     upload: CreatedUpload,
     chunk: Chunk,

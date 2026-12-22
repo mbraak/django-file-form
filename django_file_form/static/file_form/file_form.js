@@ -34,8 +34,8 @@
     return [extensions, mimeTypes];
   };
 
-  // Matches a mime type against a pattern from the accept attribute.
-  // The pattern is a full mime type ('text/plain') or uses a wildcard for the
+  // Matches a MIME type against a pattern from the accept attribute.
+  // The pattern is a full MIME type ('text/plain') or uses a wildcard for the
   // type or subtype ('image/*', '*/*').
   const matchesMimeType = (mimeType, pattern) => {
     const [type, subtype] = mimeType.split("/");
@@ -555,6 +555,9 @@
     }
   }
 
+  // Upload data that is exchanged with the server as JSON in the '<field>-uploads'
+  // input. Keep these in sync with the TypedDicts in django_file_form/uploaded_file.py.
+
   // Wait times in ms before retrying a failed request; there is one retry for each value
   const DEFAULT_RETRY_DELAYS = [0, 1000, 3000, 5000];
   let BaseUpload$1 = class BaseUpload {
@@ -563,10 +566,10 @@
     type;
     uploadIndex;
     constructor({
-      name,
-      status,
-      type,
-      uploadIndex
+      _name: name,
+      _status: status,
+      _type: type,
+      _uploadIndex: uploadIndex
     }) {
       this.name = name;
       this.status = status;
@@ -580,6 +583,10 @@
       //
     }
   };
+
+  // The request bodies of createMultipartUpload and completeMultipartUpload are
+  // checked by the S3 views; keep them in sync with the TypedDicts in
+  // django_file_form/s3_multipart/views.py
 
   const MB = 1024 * 1024;
 
@@ -599,7 +606,7 @@
   // - fetch rejects with a TypeError on a network error
   const isRetryableRequestError = error => error instanceof RequestError ? isRetryableStatus(error._status) : error instanceof TypeError;
 
-  // Reject if the response has an error status; otherwise return the json data
+  // Reject if the response has an error status; otherwise return the JSON data
   const getJsonData = async response => {
     if (!response.ok) {
       throw new RequestError(response.status);
@@ -697,9 +704,9 @@
   // The multipart upload after it is created
 
   class S3Upload extends BaseUpload$1 {
-    onError;
-    onProgress;
-    onSuccess;
+    _onError;
+    _onProgress;
+    _onSuccess;
 
     // Ends the wait for a retry early
     _cancelRetryWait;
@@ -718,18 +725,18 @@
     _uploadId;
     _uploading;
     constructor({
-      csrfToken,
-      endpoint,
-      file,
-      retryDelays,
-      s3UploadDir,
-      uploadIndex
+      _csrfToken: csrfToken,
+      _endpoint: endpoint,
+      _file: file,
+      _retryDelays: retryDelays,
+      _s3UploadDir: s3UploadDir,
+      _uploadIndex: uploadIndex
     }) {
       super({
-        name: file.name,
-        status: "uploading",
-        type: "s3",
-        uploadIndex
+        _name: file.name,
+        _status: "uploading",
+        _type: "s3",
+        _uploadIndex: uploadIndex
       });
       this._csrfToken = csrfToken;
       this._endpoint = endpoint;
@@ -751,9 +758,9 @@
       this._createdPromise = Promise.reject(new Error("Upload not created"));
       this._chunks = [];
       this._uploading = [];
-      this.onError = undefined;
-      this.onProgress = undefined;
-      this.onSuccess = undefined;
+      this._onError = undefined;
+      this._onProgress = undefined;
+      this._onSuccess = undefined;
       this._initChunks();
       this._createdPromise.catch(() => ({})); // silence uncaught rejection warning
     }
@@ -788,7 +795,7 @@
     getSize() {
       return this._file.size;
     }
-    start() {
+    _start() {
       void this._createUpload();
     }
     async _abortMultipartUpload() {
@@ -807,12 +814,12 @@
       return this._requestWithRetries(() => completeMultipartUpload({
         _csrfToken: this._csrfToken,
         _endpoint: this._endpoint,
-        _key: upload.key,
+        _key: upload._key,
         _parts: this._parts,
-        _uploadId: upload.uploadId
+        _uploadId: upload._uploadId
       })).then(() => {
-        if (this.onSuccess) {
-          this.onSuccess();
+        if (this._onSuccess) {
+          this._onSuccess();
         }
       }, err => {
         this._handleError(err);
@@ -833,8 +840,8 @@
         this._key = result.key;
         this._uploadId = result.uploadId;
         this._uploadParts({
-          key: result.key,
-          uploadId: result.uploadId
+          _key: result.key,
+          _uploadId: result.uploadId
         });
       }).catch(err => {
         this._handleError(err);
@@ -852,8 +859,8 @@
       // Remove the parts that are already uploaded from S3. This is cleanup, so a
       // failure is ignored; the upload has already failed.
       this._abortMultipartUpload().catch(() => undefined);
-      if (this.onError) {
-        this.onError(error);
+      if (this._onError) {
+        this._onError(error);
       } else {
         throw error;
       }
@@ -867,27 +874,27 @@
       for (let i = 0; i < this._file.size; i += chunkSize) {
         const end = Math.min(this._file.size, i + chunkSize);
         chunks.push({
-          blob: this._file.slice(i, end),
-          done: false,
-          partNumber: chunks.length + 1,
-          uploaded: 0
+          _blob: this._file.slice(i, end),
+          _done: false,
+          _partNumber: chunks.length + 1,
+          _uploaded: 0
         });
       }
       this._chunks = chunks;
     }
     _onPartComplete(upload, chunk, etag) {
-      chunk.done = true;
+      chunk._done = true;
       this._parts.push({
         ETag: etag,
-        PartNumber: chunk.partNumber
+        PartNumber: chunk._partNumber
       });
       this._uploadParts(upload);
     }
     _onPartProgress(chunk, sent) {
-      chunk.uploaded = sent;
-      if (this.onProgress) {
-        const totalUploaded = this._chunks.reduce((n, c) => n + c.uploaded, 0);
-        this.onProgress(totalUploaded, this._file.size);
+      chunk._uploaded = sent;
+      if (this._onProgress) {
+        const totalUploaded = this._chunks.reduce((n, c) => n + c._uploaded, 0);
+        this._onProgress(totalUploaded, this._file.size);
       }
     }
 
@@ -910,7 +917,7 @@
     }
 
     // Retry uploading a part after a temporary error, or fail the upload.
-    // A retry requests a new url for the part, because the previous one may have expired.
+    // A retry requests a new URL for the part, because the previous one may have expired.
     _retryPartOrFail(upload, chunk, attempt, error, retryable) {
       if (this._stopped) {
         return;
@@ -937,9 +944,9 @@
         result = await prepareUploadPart({
           _csrfToken: this._csrfToken,
           _endpoint: this._endpoint,
-          _key: upload.key,
-          _number: chunk.partNumber,
-          _uploadId: upload.uploadId
+          _key: upload._key,
+          _number: chunk._partNumber,
+          _uploadId: upload._uploadId
         });
       } catch (error) {
         this._retryPartOrFail(upload, chunk, attempt, error, isRetryableRequestError(error));
@@ -972,7 +979,7 @@
           this._retryPartOrFail(upload, chunk, attempt, new Error("Non 2xx"), isRetryableStatus(xhr.status));
           return;
         }
-        this._onPartProgress(chunk, chunk.blob.size);
+        this._onPartProgress(chunk, chunk._blob.size);
 
         // NOTE This must be allowed by CORS.
         const etag = xhr.getResponseHeader("ETag");
@@ -988,7 +995,7 @@
         // A network error
         this._retryPartOrFail(upload, chunk, attempt, new Error("Unknown error"), true);
       });
-      xhr.send(chunk.blob);
+      xhr.send(chunk._blob);
     }
 
     // Upload the parts one at a time; this is called when the upload is created and after each part is uploaded
@@ -996,7 +1003,7 @@
       if (this._stopped) {
         return;
       }
-      const chunk = this._chunks.find(c => !c.done);
+      const chunk = this._chunks.find(c => !c._done);
       if (chunk) {
         void this._uploadPart(upload, chunk, 0);
       } else {
@@ -1058,1057 +1065,31 @@
     }
   }
 
-  /**
-   *  base64.ts
-   *
-   *  Licensed under the BSD 3-Clause License.
-   *    http://opensource.org/licenses/BSD-3-Clause
-   *
-   *  References:
-   *    http://en.wikipedia.org/wiki/Base64
-   *
-   * @author Dan Kogai (https://github.com/dankogai)
-   */
-  const version = '3.9.6';
-  /**
-   * @deprecated use lowercase `version`.
-   */
-  const VERSION = version;
-  const _TD = typeof TextDecoder === 'function' ? new TextDecoder('utf-8', { ignoreBOM: true }) : undefined;
-  const _TE = typeof TextEncoder === 'function' ? new TextEncoder() : undefined;
-  const b64ch = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
-  const b64chs = Array.prototype.slice.call(b64ch);
-  const b64tab = ((a) => {
-      let tab = {};
-      a.forEach((c, i) => tab[c] = i);
-      return tab;
-  })(b64chs);
-  const b64re = /^(?:[A-Za-z\d+\/]{4})*?(?:[A-Za-z\d+\/]{2}(?:==)?|[A-Za-z\d+\/]{3}=?)?$/;
-  const _fromCC = String.fromCharCode.bind(String);
-  const _U8Afrom = typeof Uint8Array.from === 'function'
-      ? Uint8Array.from.bind(Uint8Array)
-      : (it) => new Uint8Array(Array.prototype.slice.call(it, 0));
-  const _mkUriSafe = (src) => src
-      .replace(/=/g, '').replace(/[+\/]/g, (m0) => m0 == '+' ? '-' : '_');
-  const _tidyB64 = (s) => s.replace(/[^A-Za-z0-9\+\/]/g, '');
-  /**
-   * polyfill version of `btoa`
-   */
-  const btoaPolyfill = (bin) => {
-      // console.log('polyfilled');
-      let u32, c0, c1, c2, asc = '';
-      const pad = bin.length % 3;
-      for (let i = 0; i < bin.length;) {
-          if ((c0 = bin.charCodeAt(i++)) > 255 ||
-              (c1 = bin.charCodeAt(i++)) > 255 ||
-              (c2 = bin.charCodeAt(i++)) > 255)
-              throw new TypeError('invalid character found');
-          u32 = (c0 << 16) | (c1 << 8) | c2;
-          asc += b64chs[u32 >> 18 & 63]
-              + b64chs[u32 >> 12 & 63]
-              + b64chs[u32 >> 6 & 63]
-              + b64chs[u32 & 63];
-      }
-      return pad ? asc.slice(0, pad - 3) + "===".substring(pad) : asc;
+  // Replaces the js-base64 package in tus-js-client, which uses it only as
+  // `Base64.encode(value)` to encode the upload metadata.
+
+  // Encode a string as base64, using UTF-8 like js-base64
+  const encode = value => {
+    let binary = "";
+    for (const byte of new TextEncoder().encode(value)) {
+      binary += String.fromCodePoint(byte);
+    }
+    return btoa(binary);
   };
-  /**
-   * does what `window.btoa` of web browsers do.
-   * @param {String} bin binary string
-   * @returns {string} Base64-encoded string
-   */
-  const _btoa = typeof btoa === 'function' ? (bin) => btoa(bin)
-      : btoaPolyfill;
-  const _fromUint8Array = typeof Uint8Array.prototype.toBase64 === 'function' ? Function.prototype.call.bind(Uint8Array.prototype.toBase64)
-      : (u8a) => {
-          // cf. https://stackoverflow.com/questions/12710001/how-to-convert-uint8-array-to-base64-encoded-string/12713326#12713326
-          const maxargs = 0x1000;
-          let strs = [];
-          for (let i = 0, l = u8a.length; i < l; i += maxargs) {
-              strs.push(_fromCC.apply(null, u8a.subarray(i, i + maxargs)));
-          }
-          return _btoa(strs.join(''));
-      };
-  /**
-   * converts a Uint8Array to a Base64 string.
-   * @param {boolean} [urlsafe] URL-and-filename-safe a la RFC4648 §5
-   * @returns {string} Base64 string
-   */
-  const fromUint8Array = (u8a, urlsafe = false) => urlsafe ? _mkUriSafe(_fromUint8Array(u8a)) : _fromUint8Array(u8a);
-  // This trick is found broken https://github.com/dankogai/js-base64/issues/130
-  // const utob = (src: string) => unescape(encodeURIComponent(src));
-  // reverting good old fationed regexp
-  const cb_utob = (c) => {
-      if (c.length < 2) {
-          var cc = c.charCodeAt(0);
-          return cc < 0x80 ? c
-              : cc < 0x800 ? (_fromCC(0xc0 | (cc >>> 6))
-                  + _fromCC(0x80 | (cc & 0x3f)))
-                  : (_fromCC(0xe0 | ((cc >>> 12) & 0x0f))
-                      + _fromCC(0x80 | ((cc >>> 6) & 0x3f))
-                      + _fromCC(0x80 | (cc & 0x3f)));
-      }
-      else {
-          var cc = 0x10000
-              + (c.charCodeAt(0) - 0xD800) * 0x400
-              + (c.charCodeAt(1) - 0xDC00);
-          return (_fromCC(0xf0 | ((cc >>> 18) & 0x07))
-              + _fromCC(0x80 | ((cc >>> 12) & 0x3f))
-              + _fromCC(0x80 | ((cc >>> 6) & 0x3f))
-              + _fromCC(0x80 | (cc & 0x3f)));
-      }
-  };
-  const re_utob = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\x00-\x7F]/g;
-  /**
-   * @deprecated should have been internal use only.
-   * @param {string} src UTF-8 string
-   * @returns {string} UTF-16 string
-   */
-  const utob = (u) => u.replace(re_utob, cb_utob);
-  //
-  const _encode = _TE
-      ? (s) => _fromUint8Array(_TE.encode(s))
-      : (s) => _btoa(utob(s));
-  /**
-   * converts a UTF-8-encoded string to a Base64 string.
-   * @param {boolean} [urlsafe] if `true` make the result URL-safe
-   * @returns {string} Base64 string
-   */
-  const encode = (src, urlsafe = false) => urlsafe
-      ? _mkUriSafe(_encode(src))
-      : _encode(src);
-  /**
-   * converts a UTF-8-encoded string to URL-safe Base64 RFC4648 §5.
-   * @returns {string} Base64 string
-   */
-  const encodeURI = (src) => encode(src, true);
-  // This trick is found broken https://github.com/dankogai/js-base64/issues/130
-  // const btou = (src: string) => decodeURIComponent(escape(src));
-  // reverting good old fationed regexp
-  const re_btou = /[\xC0-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF7][\x80-\xBF]{3}/g;
-  const cb_btou = (cccc) => {
-      switch (cccc.length) {
-          case 4:
-              var cp = ((0x07 & cccc.charCodeAt(0)) << 18)
-                  | ((0x3f & cccc.charCodeAt(1)) << 12)
-                  | ((0x3f & cccc.charCodeAt(2)) << 6)
-                  | (0x3f & cccc.charCodeAt(3)), offset = cp - 0x10000;
-              return (_fromCC((offset >>> 10) + 0xD800)
-                  + _fromCC((offset & 0x3FF) + 0xDC00));
-          case 3:
-              return _fromCC(((0x0f & cccc.charCodeAt(0)) << 12)
-                  | ((0x3f & cccc.charCodeAt(1)) << 6)
-                  | (0x3f & cccc.charCodeAt(2)));
-          default:
-              return _fromCC(((0x1f & cccc.charCodeAt(0)) << 6)
-                  | (0x3f & cccc.charCodeAt(1)));
-      }
-  };
-  /**
-   * @deprecated should have been internal use only.
-   * @param {string} src UTF-16 string
-   * @returns {string} UTF-8 string
-   */
-  const btou = (b) => b.replace(re_btou, cb_btou);
-  /**
-   * polyfill version of `atob`
-   */
-  const atobPolyfill = (asc) => {
-      // console.log('polyfilled');
-      asc = asc.replace(/\s+/g, '');
-      if (!b64re.test(asc))
-          throw new TypeError('malformed base64.');
-      asc += '=='.slice(2 - (asc.length & 3));
-      let u24, r1, r2;
-      let binArray = []; // use array to avoid minor gc in loop
-      for (let i = 0; i < asc.length;) {
-          u24 = b64tab[asc.charAt(i++)] << 18
-              | b64tab[asc.charAt(i++)] << 12
-              | (r1 = b64tab[asc.charAt(i++)]) << 6
-              | (r2 = b64tab[asc.charAt(i++)]);
-          if (r1 === 64) {
-              binArray.push(_fromCC(u24 >> 16 & 255));
-          }
-          else if (r2 === 64) {
-              binArray.push(_fromCC(u24 >> 16 & 255, u24 >> 8 & 255));
-          }
-          else {
-              binArray.push(_fromCC(u24 >> 16 & 255, u24 >> 8 & 255, u24 & 255));
-          }
-      }
-      return binArray.join('');
-  };
-  /**
-   * does what `window.atob` of web browsers do.
-   * @param {String} asc Base64-encoded string
-   * @returns {string} binary string
-   */
-  const _atob = typeof atob === 'function' ? (asc) => atob(_tidyB64(asc))
-      : atobPolyfill;
-  //
-  const _toUint8Array = typeof Uint8Array.fromBase64 === 'function'
-      ? (a) => Uint8Array.fromBase64(a) : (a) => _U8Afrom(_atob(a).split('').map(c => c.charCodeAt(0)));
-  /**
-   * converts a Base64 string to a Uint8Array.
-   */
-  const toUint8Array = (a) => _toUint8Array(_unURI(a));
-  //
-  const _decode = _TD
-      ? (a) => _TD.decode(_toUint8Array(a))
-      : (a) => btou(_atob(a));
-  const _unURI = (a) => _tidyB64(a.replace(/[-_]/g, (m0) => m0 == '-' ? '+' : '/'));
-  /**
-   * converts a Base64 string to a UTF-8 string.
-   * @param {String} src Base64 string.  Both normal and URL-safe are supported
-   * @returns {string} UTF-8 string
-   */
-  const decode = (src) => _decode(_unURI(src));
-  /**
-   * check if a value is a valid Base64 string
-   * @param {String} src a value to check
-    */
-  const isValid = (src) => {
-      if (typeof src !== 'string')
-          return false;
-      const s = src.replace(/\s+/g, '').replace(/={0,2}$/, '');
-      // a data length of 4n+1 cannot encode a whole number of bytes (#197)
-      if (s.length % 4 === 1)
-          return false;
-      return !/[^\s0-9a-zA-Z\+/]/.test(s) || !/[^\s0-9a-zA-Z\-_]/.test(s);
-  };
-  //
-  const _noEnum = (v) => {
-      return {
-          value: v, enumerable: false, writable: true, configurable: true
-      };
-  };
-  /**
-   * extend String.prototype with relevant methods
-   */
-  const extendString = function () {
-      const _add = (name, body) => Object.defineProperty(String.prototype, name, _noEnum(body));
-      _add('fromBase64', function () { return decode(this); });
-      _add('toBase64', function (urlsafe) { return encode(this, urlsafe); });
-      _add('toBase64URI', function () { return encode(this, true); });
-      _add('toBase64URL', function () { return encode(this, true); });
-      _add('toUint8Array', function () { return toUint8Array(this); });
-  };
-  /**
-   * extend Uint8Array.prototype with relevant methods
-   */
-  const extendUint8Array = function () {
-      const _add = (name, body) => Object.defineProperty(Uint8Array.prototype, name, _noEnum(body));
-      _add('toBase64', function (urlsafe) { return fromUint8Array(this, urlsafe); });
-      _add('toBase64URI', function () { return fromUint8Array(this, true); });
-      _add('toBase64URL', function () { return fromUint8Array(this, true); });
-  };
-  /**
-   * extend Builtin prototypes with relevant methods
-   */
-  const extendBuiltins = () => {
-      extendString();
-      extendUint8Array();
-  };
-  const gBase64 = {
-      version: version,
-      VERSION: VERSION,
-      atob: _atob,
-      atobPolyfill: atobPolyfill,
-      btoa: _btoa,
-      btoaPolyfill: btoaPolyfill,
-      fromBase64: decode,
-      toBase64: encode,
-      encode: encode,
-      encodeURI: encodeURI,
-      encodeURL: encodeURI,
-      utob: utob,
-      btou: btou,
-      decode: decode,
-      isValid: isValid,
-      fromUint8Array: fromUint8Array,
-      toUint8Array: toUint8Array,
-      extendString: extendString,
-      extendUint8Array: extendUint8Array,
-      extendBuiltins: extendBuiltins
+  const Base64 = {
+    encode
   };
 
-  var commonjsGlobal = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : typeof global !== 'undefined' ? global : typeof self !== 'undefined' ? self : {};
-
-  function getDefaultExportFromCjs (x) {
-  	return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, 'default') ? x['default'] : x;
+  // Replaces the url-parse package in tus-js-client, which uses it only as
+  // `new URL(link, origin)`: it resolves the Location header of a response against
+  // the upload endpoint. The native URL is smaller, but doesn't accept a relative
+  // base, and the endpoint is a relative URL (reverse("tus_upload")), so the base is
+  // resolved against the page first.
+  class UrlParse extends URL {
+    constructor(url, base) {
+      super(url, new URL(base, document.baseURI));
+    }
   }
-
-  var requiresPort;
-  var hasRequiredRequiresPort;
-
-  function requireRequiresPort () {
-  	if (hasRequiredRequiresPort) return requiresPort;
-  	hasRequiredRequiresPort = 1;
-
-  	/**
-  	 * Check if we're required to add a port number.
-  	 *
-  	 * @see https://url.spec.whatwg.org/#default-port
-  	 * @param {Number|String} port Port number we need to check
-  	 * @param {String} protocol Protocol we need to check against.
-  	 * @returns {Boolean} Is it a default port for the given protocol
-  	 * @api private
-  	 */
-  	requiresPort = function required(port, protocol) {
-  	  protocol = protocol.split(':')[0];
-  	  port = +port;
-
-  	  if (!port) return false;
-
-  	  switch (protocol) {
-  	    case 'http':
-  	    case 'ws':
-  	    return port !== 80;
-
-  	    case 'https':
-  	    case 'wss':
-  	    return port !== 443;
-
-  	    case 'ftp':
-  	    return port !== 21;
-
-  	    case 'gopher':
-  	    return port !== 70;
-
-  	    case 'file':
-  	    return false;
-  	  }
-
-  	  return port !== 0;
-  	};
-  	return requiresPort;
-  }
-
-  var querystringify = {};
-
-  var hasRequiredQuerystringify;
-
-  function requireQuerystringify () {
-  	if (hasRequiredQuerystringify) return querystringify;
-  	hasRequiredQuerystringify = 1;
-
-  	var has = Object.prototype.hasOwnProperty
-  	  , undef;
-
-  	/**
-  	 * Decode a URI encoded string.
-  	 *
-  	 * @param {String} input The URI encoded string.
-  	 * @returns {String|Null} The decoded string.
-  	 * @api private
-  	 */
-  	function decode(input) {
-  	  try {
-  	    return decodeURIComponent(input.replace(/\+/g, ' '));
-  	  } catch (e) {
-  	    return null;
-  	  }
-  	}
-
-  	/**
-  	 * Attempts to encode a given input.
-  	 *
-  	 * @param {String} input The string that needs to be encoded.
-  	 * @returns {String|Null} The encoded string.
-  	 * @api private
-  	 */
-  	function encode(input) {
-  	  try {
-  	    return encodeURIComponent(input);
-  	  } catch (e) {
-  	    return null;
-  	  }
-  	}
-
-  	/**
-  	 * Simple query string parser.
-  	 *
-  	 * @param {String} query The query string that needs to be parsed.
-  	 * @returns {Object}
-  	 * @api public
-  	 */
-  	function querystring(query) {
-  	  var parser = /([^=?#&]+)=?([^&]*)/g
-  	    , result = {}
-  	    , part;
-
-  	  while (part = parser.exec(query)) {
-  	    var key = decode(part[1])
-  	      , value = decode(part[2]);
-
-  	    //
-  	    // Prevent overriding of existing properties. This ensures that build-in
-  	    // methods like `toString` or __proto__ are not overriden by malicious
-  	    // querystrings.
-  	    //
-  	    // In the case if failed decoding, we want to omit the key/value pairs
-  	    // from the result.
-  	    //
-  	    if (key === null || value === null || key in result) continue;
-  	    result[key] = value;
-  	  }
-
-  	  return result;
-  	}
-
-  	/**
-  	 * Transform a query string to an object.
-  	 *
-  	 * @param {Object} obj Object that should be transformed.
-  	 * @param {String} prefix Optional prefix.
-  	 * @returns {String}
-  	 * @api public
-  	 */
-  	function querystringify$1(obj, prefix) {
-  	  prefix = prefix || '';
-
-  	  var pairs = []
-  	    , value
-  	    , key;
-
-  	  //
-  	  // Optionally prefix with a '?' if needed
-  	  //
-  	  if ('string' !== typeof prefix) prefix = '?';
-
-  	  for (key in obj) {
-  	    if (has.call(obj, key)) {
-  	      value = obj[key];
-
-  	      //
-  	      // Edge cases where we actually want to encode the value to an empty
-  	      // string instead of the stringified value.
-  	      //
-  	      if (!value && (value === null || value === undef || isNaN(value))) {
-  	        value = '';
-  	      }
-
-  	      key = encode(key);
-  	      value = encode(value);
-
-  	      //
-  	      // If we failed to encode the strings, we should bail out as we don't
-  	      // want to add invalid strings to the query.
-  	      //
-  	      if (key === null || value === null) continue;
-  	      pairs.push(key +'='+ value);
-  	    }
-  	  }
-
-  	  return pairs.length ? prefix + pairs.join('&') : '';
-  	}
-
-  	//
-  	// Expose the module.
-  	//
-  	querystringify.stringify = querystringify$1;
-  	querystringify.parse = querystring;
-  	return querystringify;
-  }
-
-  var urlParse;
-  var hasRequiredUrlParse;
-
-  function requireUrlParse () {
-  	if (hasRequiredUrlParse) return urlParse;
-  	hasRequiredUrlParse = 1;
-
-  	var required = requireRequiresPort()
-  	  , qs = requireQuerystringify()
-  	  , controlOrWhitespace = /^[\x00-\x20\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/
-  	  , CRHTLF = /[\n\r\t]/g
-  	  , slashes = /^[A-Za-z][A-Za-z0-9+-.]*:\/\//
-  	  , port = /:\d+$/
-  	  , protocolre = /^([a-z][a-z0-9.+-]*:)?(\/\/)?([\\/]+)?([\S\s]*)/i
-  	  , windowsDriveLetter = /^[a-zA-Z]:/;
-
-  	/**
-  	 * Remove control characters and whitespace from the beginning of a string.
-  	 *
-  	 * @param {Object|String} str String to trim.
-  	 * @returns {String} A new string representing `str` stripped of control
-  	 *     characters and whitespace from its beginning.
-  	 * @public
-  	 */
-  	function trimLeft(str) {
-  	  return (str ? str : '').toString().replace(controlOrWhitespace, '');
-  	}
-
-  	/**
-  	 * These are the parse rules for the URL parser, it informs the parser
-  	 * about:
-  	 *
-  	 * 0. The char it Needs to parse, if it's a string it should be done using
-  	 *    indexOf, RegExp using exec and NaN means set as current value.
-  	 * 1. The property we should set when parsing this value.
-  	 * 2. Indication if it's backwards or forward parsing, when set as number it's
-  	 *    the value of extra chars that should be split off.
-  	 * 3. Inherit from location if non existing in the parser.
-  	 * 4. `toLowerCase` the resulting value.
-  	 */
-  	var rules = [
-  	  ['#', 'hash'],                        // Extract from the back.
-  	  ['?', 'query'],                       // Extract from the back.
-  	  function sanitize(address, url) {     // Sanitize what is left of the address
-  	    return isSpecial(url.protocol) ? address.replace(/\\/g, '/') : address;
-  	  },
-  	  ['/', 'pathname'],                    // Extract from the back.
-  	  ['@', 'auth', 1],                     // Extract from the front.
-  	  [NaN, 'host', undefined, 1, 1],       // Set left over value.
-  	  [/:(\d*)$/, 'port', undefined, 1],    // RegExp the back.
-  	  [NaN, 'hostname', undefined, 1, 1]    // Set left over.
-  	];
-
-  	/**
-  	 * These properties should not be copied or inherited from. This is only needed
-  	 * for all non blob URL's as a blob URL does not include a hash, only the
-  	 * origin.
-  	 *
-  	 * @type {Object}
-  	 * @private
-  	 */
-  	var ignore = { hash: 1, query: 1 };
-
-  	/**
-  	 * The location object differs when your code is loaded through a normal page,
-  	 * Worker or through a worker using a blob. And with the blobble begins the
-  	 * trouble as the location object will contain the URL of the blob, not the
-  	 * location of the page where our code is loaded in. The actual origin is
-  	 * encoded in the `pathname` so we can thankfully generate a good "default"
-  	 * location from it so we can generate proper relative URL's again.
-  	 *
-  	 * @param {Object|String} loc Optional default location object.
-  	 * @returns {Object} lolcation object.
-  	 * @public
-  	 */
-  	function lolcation(loc) {
-  	  var globalVar;
-
-  	  if (typeof window !== 'undefined') globalVar = window;
-  	  else if (typeof commonjsGlobal !== 'undefined') globalVar = commonjsGlobal;
-  	  else if (typeof self !== 'undefined') globalVar = self;
-  	  else globalVar = {};
-
-  	  var location = globalVar.location || {};
-  	  loc = loc || location;
-
-  	  var finaldestination = {}
-  	    , type = typeof loc
-  	    , key;
-
-  	  if ('blob:' === loc.protocol) {
-  	    finaldestination = new Url(unescape(loc.pathname), {});
-  	  } else if ('string' === type) {
-  	    finaldestination = new Url(loc, {});
-  	    for (key in ignore) delete finaldestination[key];
-  	  } else if ('object' === type) {
-  	    for (key in loc) {
-  	      if (key in ignore) continue;
-  	      finaldestination[key] = loc[key];
-  	    }
-
-  	    if (finaldestination.slashes === undefined) {
-  	      finaldestination.slashes = slashes.test(loc.href);
-  	    }
-  	  }
-
-  	  return finaldestination;
-  	}
-
-  	/**
-  	 * Check whether a protocol scheme is special.
-  	 *
-  	 * @param {String} The protocol scheme of the URL
-  	 * @return {Boolean} `true` if the protocol scheme is special, else `false`
-  	 * @private
-  	 */
-  	function isSpecial(scheme) {
-  	  return (
-  	    scheme === 'file:' ||
-  	    scheme === 'ftp:' ||
-  	    scheme === 'http:' ||
-  	    scheme === 'https:' ||
-  	    scheme === 'ws:' ||
-  	    scheme === 'wss:'
-  	  );
-  	}
-
-  	/**
-  	 * @typedef ProtocolExtract
-  	 * @type Object
-  	 * @property {String} protocol Protocol matched in the URL, in lowercase.
-  	 * @property {Boolean} slashes `true` if protocol is followed by "//", else `false`.
-  	 * @property {String} rest Rest of the URL that is not part of the protocol.
-  	 */
-
-  	/**
-  	 * Extract protocol information from a URL with/without double slash ("//").
-  	 *
-  	 * @param {String} address URL we want to extract from.
-  	 * @param {Object} location
-  	 * @return {ProtocolExtract} Extracted information.
-  	 * @private
-  	 */
-  	function extractProtocol(address, location) {
-  	  address = trimLeft(address);
-  	  address = address.replace(CRHTLF, '');
-  	  location = location || {};
-
-  	  var match = protocolre.exec(address);
-  	  var protocol = match[1] ? match[1].toLowerCase() : '';
-  	  var forwardSlashes = !!match[2];
-  	  var otherSlashes = !!match[3];
-  	  var slashesCount = 0;
-  	  var rest;
-
-  	  if (forwardSlashes) {
-  	    if (otherSlashes) {
-  	      rest = match[2] + match[3] + match[4];
-  	      slashesCount = match[2].length + match[3].length;
-  	    } else {
-  	      rest = match[2] + match[4];
-  	      slashesCount = match[2].length;
-  	    }
-  	  } else {
-  	    if (otherSlashes) {
-  	      rest = match[3] + match[4];
-  	      slashesCount = match[3].length;
-  	    } else {
-  	      rest = match[4];
-  	    }
-  	  }
-
-  	  if (protocol === 'file:') {
-  	    if (slashesCount >= 2) {
-  	      rest = rest.slice(2);
-  	    }
-  	  } else if (isSpecial(protocol)) {
-  	    rest = match[4];
-  	  } else if (protocol) {
-  	    if (forwardSlashes) {
-  	      rest = rest.slice(2);
-  	    }
-  	  } else if (slashesCount >= 2 && isSpecial(location.protocol)) {
-  	    rest = match[4];
-  	  }
-
-  	  return {
-  	    protocol: protocol,
-  	    slashes: forwardSlashes || isSpecial(protocol),
-  	    slashesCount: slashesCount,
-  	    rest: rest
-  	  };
-  	}
-
-  	/**
-  	 * Resolve a relative URL pathname against a base URL pathname.
-  	 *
-  	 * @param {String} relative Pathname of the relative URL.
-  	 * @param {String} base Pathname of the base URL.
-  	 * @return {String} Resolved pathname.
-  	 * @private
-  	 */
-  	function resolve(relative, base) {
-  	  if (relative === '') return base;
-
-  	  var path = (base || '/').split('/').slice(0, -1).concat(relative.split('/'))
-  	    , i = path.length
-  	    , last = path[i - 1]
-  	    , unshift = false
-  	    , up = 0;
-
-  	  while (i--) {
-  	    if (path[i] === '.') {
-  	      path.splice(i, 1);
-  	    } else if (path[i] === '..') {
-  	      path.splice(i, 1);
-  	      up++;
-  	    } else if (up) {
-  	      if (i === 0) unshift = true;
-  	      path.splice(i, 1);
-  	      up--;
-  	    }
-  	  }
-
-  	  if (unshift) path.unshift('');
-  	  if (last === '.' || last === '..') path.push('');
-
-  	  return path.join('/');
-  	}
-
-  	/**
-  	 * The actual URL instance. Instead of returning an object we've opted-in to
-  	 * create an actual constructor as it's much more memory efficient and
-  	 * faster and it pleases my OCD.
-  	 *
-  	 * It is worth noting that we should not use `URL` as class name to prevent
-  	 * clashes with the global URL instance that got introduced in browsers.
-  	 *
-  	 * @constructor
-  	 * @param {String} address URL we want to parse.
-  	 * @param {Object|String} [location] Location defaults for relative paths.
-  	 * @param {Boolean|Function} [parser] Parser for the query string.
-  	 * @private
-  	 */
-  	function Url(address, location, parser) {
-  	  address = trimLeft(address);
-  	  address = address.replace(CRHTLF, '');
-
-  	  if (!(this instanceof Url)) {
-  	    return new Url(address, location, parser);
-  	  }
-
-  	  var relative, extracted, parse, instruction, index, key
-  	    , instructions = rules.slice()
-  	    , type = typeof location
-  	    , url = this
-  	    , i = 0;
-
-  	  //
-  	  // The following if statements allows this module two have compatibility with
-  	  // 2 different API:
-  	  //
-  	  // 1. Node.js's `url.parse` api which accepts a URL, boolean as arguments
-  	  //    where the boolean indicates that the query string should also be parsed.
-  	  //
-  	  // 2. The `URL` interface of the browser which accepts a URL, object as
-  	  //    arguments. The supplied object will be used as default values / fall-back
-  	  //    for relative paths.
-  	  //
-  	  if ('object' !== type && 'string' !== type) {
-  	    parser = location;
-  	    location = null;
-  	  }
-
-  	  if (parser && 'function' !== typeof parser) parser = qs.parse;
-
-  	  location = lolcation(location);
-
-  	  //
-  	  // Extract protocol information before running the instructions.
-  	  //
-  	  extracted = extractProtocol(address || '', location);
-  	  relative = !extracted.protocol && !extracted.slashes;
-  	  url.slashes = extracted.slashes || relative && location.slashes;
-  	  url.protocol = extracted.protocol || location.protocol || '';
-  	  address = extracted.rest;
-
-  	  //
-  	  // When the authority component is absent the URL starts with a path
-  	  // component.
-  	  //
-  	  if (
-  	    extracted.protocol === 'file:' && (
-  	      extracted.slashesCount !== 2 || windowsDriveLetter.test(address)) ||
-  	    (!extracted.slashes &&
-  	      (extracted.protocol ||
-  	        extracted.slashesCount < 2 ||
-  	        !isSpecial(url.protocol)))
-  	  ) {
-  	    instructions[3] = [/(.*)/, 'pathname'];
-  	  }
-
-  	  for (; i < instructions.length; i++) {
-  	    instruction = instructions[i];
-
-  	    if (typeof instruction === 'function') {
-  	      address = instruction(address, url);
-  	      continue;
-  	    }
-
-  	    parse = instruction[0];
-  	    key = instruction[1];
-
-  	    if (parse !== parse) {
-  	      url[key] = address;
-  	    } else if ('string' === typeof parse) {
-  	      index = parse === '@'
-  	        ? address.lastIndexOf(parse)
-  	        : address.indexOf(parse);
-
-  	      if (~index) {
-  	        if ('number' === typeof instruction[2]) {
-  	          url[key] = address.slice(0, index);
-  	          address = address.slice(index + instruction[2]);
-  	        } else {
-  	          url[key] = address.slice(index);
-  	          address = address.slice(0, index);
-  	        }
-  	      }
-  	    } else if ((index = parse.exec(address))) {
-  	      url[key] = index[1];
-  	      address = address.slice(0, index.index);
-  	    }
-
-  	    url[key] = url[key] || (
-  	      relative && instruction[3] ? location[key] || '' : ''
-  	    );
-
-  	    //
-  	    // Hostname, host and protocol should be lowercased so they can be used to
-  	    // create a proper `origin`.
-  	    //
-  	    if (instruction[4]) url[key] = url[key].toLowerCase();
-  	  }
-
-  	  //
-  	  // Also parse the supplied query string in to an object. If we're supplied
-  	  // with a custom parser as function use that instead of the default build-in
-  	  // parser.
-  	  //
-  	  if (parser) url.query = parser(url.query);
-
-  	  //
-  	  // If the URL is relative, resolve the pathname against the base URL.
-  	  //
-  	  if (
-  	      relative
-  	    && location.slashes
-  	    && url.pathname.charAt(0) !== '/'
-  	    && (url.pathname !== '' || location.pathname !== '')
-  	  ) {
-  	    url.pathname = resolve(url.pathname, location.pathname);
-  	  }
-
-  	  //
-  	  // Default to a / for pathname if none exists. This normalizes the URL
-  	  // to always have a /
-  	  //
-  	  if (url.pathname.charAt(0) !== '/' && isSpecial(url.protocol)) {
-  	    url.pathname = '/' + url.pathname;
-  	  }
-
-  	  //
-  	  // We should not add port numbers if they are already the default port number
-  	  // for a given protocol. As the host also contains the port number we're going
-  	  // override it with the hostname which contains no port number.
-  	  //
-  	  if (!required(url.port, url.protocol)) {
-  	    url.host = url.hostname;
-  	    url.port = '';
-  	  }
-
-  	  //
-  	  // Parse down the `auth` for the username and password.
-  	  //
-  	  url.username = url.password = '';
-
-  	  if (url.auth) {
-  	    index = url.auth.indexOf(':');
-
-  	    if (~index) {
-  	      url.username = url.auth.slice(0, index);
-  	      url.username = encodeURIComponent(decodeURIComponent(url.username));
-
-  	      url.password = url.auth.slice(index + 1);
-  	      url.password = encodeURIComponent(decodeURIComponent(url.password));
-  	    } else {
-  	      url.username = encodeURIComponent(decodeURIComponent(url.auth));
-  	    }
-
-  	    url.auth = url.password ? url.username +':'+ url.password : url.username;
-  	  }
-
-  	  url.origin = url.protocol !== 'file:' && isSpecial(url.protocol) && url.host
-  	    ? url.protocol +'//'+ url.host
-  	    : 'null';
-
-  	  //
-  	  // The href is just the compiled result.
-  	  //
-  	  url.href = url.toString();
-  	}
-
-  	/**
-  	 * This is convenience method for changing properties in the URL instance to
-  	 * insure that they all propagate correctly.
-  	 *
-  	 * @param {String} part          Property we need to adjust.
-  	 * @param {Mixed} value          The newly assigned value.
-  	 * @param {Boolean|Function} fn  When setting the query, it will be the function
-  	 *                               used to parse the query.
-  	 *                               When setting the protocol, double slash will be
-  	 *                               removed from the final url if it is true.
-  	 * @returns {URL} URL instance for chaining.
-  	 * @public
-  	 */
-  	function set(part, value, fn) {
-  	  var url = this;
-
-  	  switch (part) {
-  	    case 'query':
-  	      if ('string' === typeof value && value.length) {
-  	        value = (fn || qs.parse)(value);
-  	      }
-
-  	      url[part] = value;
-  	      break;
-
-  	    case 'port':
-  	      url[part] = value;
-
-  	      if (!required(value, url.protocol)) {
-  	        url.host = url.hostname;
-  	        url[part] = '';
-  	      } else if (value) {
-  	        url.host = url.hostname +':'+ value;
-  	      }
-
-  	      break;
-
-  	    case 'hostname':
-  	      url[part] = value;
-
-  	      if (url.port) value += ':'+ url.port;
-  	      url.host = value;
-  	      break;
-
-  	    case 'host':
-  	      url[part] = value;
-
-  	      if (port.test(value)) {
-  	        value = value.split(':');
-  	        url.port = value.pop();
-  	        url.hostname = value.join(':');
-  	      } else {
-  	        url.hostname = value;
-  	        url.port = '';
-  	      }
-
-  	      break;
-
-  	    case 'protocol':
-  	      url.protocol = value.toLowerCase();
-  	      url.slashes = !fn;
-  	      break;
-
-  	    case 'pathname':
-  	    case 'hash':
-  	      if (value) {
-  	        var char = part === 'pathname' ? '/' : '#';
-  	        url[part] = value.charAt(0) !== char ? char + value : value;
-  	      } else {
-  	        url[part] = value;
-  	      }
-  	      break;
-
-  	    case 'username':
-  	    case 'password':
-  	      url[part] = encodeURIComponent(value);
-  	      break;
-
-  	    case 'auth':
-  	      var index = value.indexOf(':');
-
-  	      if (~index) {
-  	        url.username = value.slice(0, index);
-  	        url.username = encodeURIComponent(decodeURIComponent(url.username));
-
-  	        url.password = value.slice(index + 1);
-  	        url.password = encodeURIComponent(decodeURIComponent(url.password));
-  	      } else {
-  	        url.username = encodeURIComponent(decodeURIComponent(value));
-  	      }
-  	  }
-
-  	  for (var i = 0; i < rules.length; i++) {
-  	    var ins = rules[i];
-
-  	    if (ins[4]) url[ins[1]] = url[ins[1]].toLowerCase();
-  	  }
-
-  	  url.auth = url.password ? url.username +':'+ url.password : url.username;
-
-  	  url.origin = url.protocol !== 'file:' && isSpecial(url.protocol) && url.host
-  	    ? url.protocol +'//'+ url.host
-  	    : 'null';
-
-  	  url.href = url.toString();
-
-  	  return url;
-  	}
-
-  	/**
-  	 * Transform the properties back in to a valid and full URL string.
-  	 *
-  	 * @param {Function} stringify Optional query stringify function.
-  	 * @returns {String} Compiled version of the URL.
-  	 * @public
-  	 */
-  	function toString(stringify) {
-  	  if (!stringify || 'function' !== typeof stringify) stringify = qs.stringify;
-
-  	  var query
-  	    , url = this
-  	    , host = url.host
-  	    , protocol = url.protocol;
-
-  	  if (protocol && protocol.charAt(protocol.length - 1) !== ':') protocol += ':';
-
-  	  var result =
-  	    protocol +
-  	    ((url.protocol && url.slashes) || isSpecial(url.protocol) ? '//' : '');
-
-  	  if (url.username) {
-  	    result += url.username;
-  	    if (url.password) result += ':'+ url.password;
-  	    result += '@';
-  	  } else if (url.password) {
-  	    result += ':'+ url.password;
-  	    result += '@';
-  	  } else if (
-  	    url.protocol !== 'file:' &&
-  	    isSpecial(url.protocol) &&
-  	    !host &&
-  	    url.pathname !== '/'
-  	  ) {
-  	    //
-  	    // Add back the empty userinfo, otherwise the original invalid URL
-  	    // might be transformed into a valid one with `url.pathname` as host.
-  	    //
-  	    result += '@';
-  	  }
-
-  	  //
-  	  // Trailing colon is removed from `url.host` when it is parsed. If it still
-  	  // ends with a colon, then add back the trailing colon that was removed. This
-  	  // prevents an invalid URL from being transformed into a valid one.
-  	  //
-  	  if (host[host.length - 1] === ':' || (port.test(url.hostname) && !url.port)) {
-  	    host += ':';
-  	  }
-
-  	  result += host + url.pathname;
-
-  	  query = 'object' === typeof url.query ? stringify(url.query) : url.query;
-  	  if (query) result += '?' !== query.charAt(0) ? '?'+ query : query;
-
-  	  if (url.hash) result += url.hash;
-
-  	  return result;
-  	}
-
-  	Url.prototype = { set: set, toString: toString };
-
-  	//
-  	// Expose the URL parser and some additional properties that might be useful for
-  	// others or testing.
-  	//
-  	Url.extractProtocol = extractProtocol;
-  	Url.location = lolcation;
-  	Url.trimLeft = trimLeft;
-  	Url.qs = qs;
-
-  	urlParse = Url;
-  	return urlParse;
-  }
-
-  var urlParseExports = requireUrlParse();
-  var URL = /*@__PURE__*/getDefaultExportFromCjs(urlParseExports);
 
   const PROTOCOL_TUS_V1 = 'tus-v1';
   const PROTOCOL_IETF_DRAFT_03 = 'ietf-draft-03';
@@ -2893,7 +1874,7 @@
     }
   }
   function encodeMetadata(metadata) {
-    return Object.entries(metadata).map(([key, value]) => `${key} ${gBase64.encode(String(value))}`).join(',');
+    return Object.entries(metadata).map(([key, value]) => `${key} ${Base64.encode(String(value))}`).join(',');
   }
   /**
    * Checks whether a given status is in the range of the expected category.
@@ -3004,7 +1985,7 @@
    * http://example.com/upload/abc
    */
   function resolveUrl(origin, link) {
-    return new URL(link, origin).toString();
+    return new UrlParse(link, origin).toString();
   }
   /**
    * Calculate the start and end positions for the parts if an upload
@@ -3646,27 +2627,27 @@
   });
 
   class TusUpload extends BaseUpload$1 {
-    onError;
-    onProgress;
-    onSuccess;
+    _onError;
+    _onProgress;
+    _onSuccess;
     _csrfToken;
     _id;
     _upload;
     constructor({
-      chunkSize,
-      csrfToken,
-      fieldName,
-      file,
-      formId,
-      retryDelays,
-      uploadIndex,
-      uploadUrl
+      _chunkSize: chunkSize,
+      _csrfToken: csrfToken,
+      _fieldName: fieldName,
+      _file: file,
+      _formId: formId,
+      _retryDelays: retryDelays,
+      _uploadIndex: uploadIndex,
+      _uploadUrl: uploadUrl
     }) {
       super({
-        name: file.name,
-        status: "uploading",
-        type: "tus",
-        uploadIndex
+        _name: file.name,
+        _status: "uploading",
+        _type: "tus",
+        _uploadIndex: uploadIndex
       });
       this._csrfToken = csrfToken;
       this._upload = new Upload(file, {
@@ -3684,9 +2665,9 @@
         onSuccess: this._handleSuccess,
         retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
       });
-      this.onError = undefined;
-      this.onProgress = undefined;
-      this.onSuccess = undefined;
+      this._onError = undefined;
+      this._onProgress = undefined;
+      this._onSuccess = undefined;
     }
     async abort() {
       await this._upload.abort(true);
@@ -3712,7 +2693,7 @@
     getSize() {
       return this._upload.file.size;
     }
-    start() {
+    _start() {
       this._upload.start();
     }
     _addCsrTokenToRequest = request => {
@@ -3725,39 +2706,39 @@
       }
     };
     _handleError = error => {
-      if (this.onError) {
-        this.onError(error);
+      if (this._onError) {
+        this._onError(error);
       } else {
         throw error;
       }
     };
     _handleProgress = (bytesSent, bytesTotal) => {
-      if (this.onProgress) {
-        this.onProgress(bytesSent, bytesTotal ?? 0);
+      if (this._onProgress) {
+        this._onProgress(bytesSent, bytesTotal ?? 0);
       }
     };
     _handleSuccess = () => {
-      if (this.onSuccess) {
-        this.onSuccess();
+      if (this._onSuccess) {
+        this._onSuccess();
       }
     };
   }
 
   class BaseUploadedFile extends BaseUpload$1 {
-    size;
+    _size;
     constructor({
-      name,
-      size,
-      type,
-      uploadIndex
+      _name: name,
+      _size: size,
+      _type: type,
+      _uploadIndex: uploadIndex
     }) {
       super({
-        name,
-        status: "done",
-        type,
-        uploadIndex
+        _name: name,
+        _status: "done",
+        _type: type,
+        _uploadIndex: uploadIndex
       });
-      this.size = size;
+      this._size = size;
     }
     abort() {
       return Promise.resolve();
@@ -3766,28 +2747,28 @@
       return Promise.resolve();
     }
     getSize() {
-      return this.size;
+      return this._size;
     }
   }
   class PlaceholderFile extends BaseUploadedFile {
-    id;
+    _id;
     constructor(initialFile, uploadIndex) {
       super({
-        name: initialFile.name,
-        size: initialFile.size,
-        type: "placeholder",
-        uploadIndex
+        _name: initialFile.name,
+        _size: initialFile.size,
+        _type: "placeholder",
+        _uploadIndex: uploadIndex
       });
-      this.id = initialFile.id;
+      this._id = initialFile.id;
     }
     getId() {
       return undefined;
     }
     getInitialFile() {
       return {
-        id: this.id,
+        id: this._id,
         name: this.name,
-        size: this.size,
+        size: this._size,
         type: "placeholder"
       };
     }
@@ -3795,10 +2776,10 @@
   class ExistingFile extends BaseUploadedFile {
     constructor(initialFile, uploadIndex) {
       super({
-        name: initialFile.name,
-        size: initialFile.size,
-        type: "existing",
-        uploadIndex
+        _name: initialFile.name,
+        _size: initialFile.size,
+        _type: "existing",
+        _uploadIndex: uploadIndex
       });
     }
     getId() {
@@ -3807,68 +2788,68 @@
     getInitialFile() {
       return {
         name: this.name,
-        size: this.size,
+        size: this._size,
         type: "existing"
       };
     }
   }
   class UploadedS3File extends BaseUploadedFile {
-    id;
-    key;
+    _id;
+    _key;
     constructor(initialFile, uploadIndex) {
       super({
-        name: initialFile.original_name || initialFile.name,
-        size: initialFile.size,
-        type: "uploadedS3",
-        uploadIndex
+        _name: initialFile.original_name || initialFile.name,
+        _size: initialFile.size,
+        _type: "uploadedS3",
+        _uploadIndex: uploadIndex
       });
-      this.id = initialFile.id;
-      this.key = initialFile.name;
+      this._id = initialFile.id;
+      this._key = initialFile.name;
     }
     getId() {
-      return this.id;
+      return this._id;
     }
     getInitialFile() {
       return {
-        id: this.id,
-        name: this.key,
+        id: this._id,
+        name: this._key,
         original_name: this.name,
-        size: this.size,
+        size: this._size,
         type: "s3"
       };
     }
   }
   class UploadedTusFile extends BaseUploadedFile {
-    csrfToken;
-    id;
-    url;
+    _csrfToken;
+    _id;
+    _url;
     constructor({
-      csrfToken,
-      initialFile,
-      uploadIndex,
-      uploadUrl
+      _csrfToken: csrfToken,
+      _initialFile: initialFile,
+      _uploadIndex: uploadIndex,
+      _uploadUrl: uploadUrl
     }) {
       super({
-        name: initialFile.name,
-        size: initialFile.size,
-        type: "uploadedTus",
-        uploadIndex
+        _name: initialFile.name,
+        _size: initialFile.size,
+        _type: "uploadedTus",
+        _uploadIndex: uploadIndex
       });
-      this.csrfToken = csrfToken;
-      this.id = initialFile.id;
-      this.url = `${uploadUrl}${initialFile.id}`;
+      this._csrfToken = csrfToken;
+      this._id = initialFile.id;
+      this._url = `${uploadUrl}${initialFile.id}`;
     }
     async delete() {
-      await deleteUpload(this.url, this.csrfToken);
+      await deleteUpload(this._url, this._csrfToken);
     }
     getId() {
-      return this.id;
+      return this._id;
     }
     getInitialFile() {
       return {
-        id: this.id,
+        id: this._id,
         name: this.name,
-        size: this.size,
+        size: this._size,
         type: "tus",
         url: ""
       };
@@ -3889,10 +2870,10 @@
         return new UploadedS3File(initialFile, uploadIndex);
       case "tus":
         return new UploadedTusFile({
-          csrfToken,
-          initialFile,
-          uploadIndex,
-          uploadUrl
+          _csrfToken: csrfToken,
+          _initialFile: initialFile,
+          _uploadIndex: uploadIndex,
+          _uploadUrl: uploadUrl
         });
     }
   };
@@ -4195,23 +3176,23 @@
         } = this;
         if (s3UploadDir != null) {
           return new S3Upload({
-            csrfToken,
-            endpoint: uploadUrl,
-            file,
-            retryDelays: this._retryDelays,
-            s3UploadDir,
-            uploadIndex: newUploadIndex
+            _csrfToken: csrfToken,
+            _endpoint: uploadUrl,
+            _file: file,
+            _retryDelays: this._retryDelays,
+            _s3UploadDir: s3UploadDir,
+            _uploadIndex: newUploadIndex
           });
         } else {
           return new TusUpload({
-            chunkSize: this._chunkSize,
-            csrfToken: this._csrfToken,
-            fieldName,
-            file,
-            formId,
-            retryDelays: this._retryDelays,
-            uploadIndex: newUploadIndex,
-            uploadUrl
+            _chunkSize: this._chunkSize,
+            _csrfToken: this._csrfToken,
+            _fieldName: fieldName,
+            _file: file,
+            _formId: formId,
+            _retryDelays: this._retryDelays,
+            _uploadIndex: newUploadIndex,
+            _uploadUrl: uploadUrl
           });
         }
       };
@@ -4231,16 +3212,16 @@
         await this._removeExistingUpload(existingUpload);
       }
       const upload = createUpload();
-      upload.onError = error => {
+      upload._onError = error => {
         this._handleError(upload, error);
       };
-      upload.onProgress = (bytesUploaded, bytesTotal) => {
+      upload._onProgress = (bytesUploaded, bytesTotal) => {
         this._handleProgress(upload, bytesUploaded, bytesTotal);
       };
-      upload.onSuccess = () => {
+      upload._onSuccess = () => {
         this._handleSuccess(upload);
       };
-      upload.start();
+      upload._start();
       this._uploads.push(upload);
       const element = renderer._addNewUpload(fileName, newUploadIndex);
       this._emitEvent("addUpload", element, upload);
@@ -4359,6 +3340,10 @@
       });
     }
   };
+
+  // The detail of the addUpload, removeUpload and uploadComplete events is public
+  // API. Exporting the type keeps its names in the bundle (see the entry option of
+  // babel-plugin-prefix-private-members).
 
   window.autoInitFileForms = autoInitFileForms;
   window.initFormSet = initFormSet;

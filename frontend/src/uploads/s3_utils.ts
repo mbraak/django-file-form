@@ -8,6 +8,9 @@ export interface MultipartUpload {
   uploadId: string;
 }
 
+// The request bodies of createMultipartUpload and completeMultipartUpload are
+// checked by the S3 views; keep them in sync with the TypedDicts in
+// django_file_form/s3_multipart/views.py
 export interface Part {
   ETag: string;
   PartNumber: number;
@@ -40,7 +43,7 @@ export const isRetryableRequestError = (error: unknown): boolean =>
     ? isRetryableStatus(error.status)
     : error instanceof TypeError;
 
-// Reject if the response has an error status; otherwise return the json data
+// Reject if the response has an error status; otherwise return the JSON data
 const getJsonData = async <T>(response: Response): Promise<T> => {
   if (!response.ok) {
     throw new RequestError(response.status);

@@ -1,3 +1,6 @@
+ARIA
+ID
+MIME
 basename
 codecov
 jQuery
@@ -6,6 +9,7 @@ fileuploader
 (?i)formset
 makemessages
 makemigrations
+mypy
 (?i)modelform
 (?i)modelformset
 sdist
