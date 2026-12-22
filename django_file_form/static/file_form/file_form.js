@@ -1026,12 +1026,12 @@
   }
 
   class DetailedError extends Error {
-    _originalRequest;
+    originalRequest;
     _originalResponse;
     _causingError;
     constructor(message, causingErr, req, res) {
       super(message);
-      this._originalRequest = req;
+      this.originalRequest = req;
       this._originalResponse = res;
       this._causingError = causingErr;
       if (causingErr != null) {
@@ -1054,16 +1054,16 @@
   }
 
   class NoopUrlStorage {
-    findAllUploads() {
+    _findAllUploads() {
       return Promise.resolve([]);
     }
-    findUploadsByFingerprint(_fingerprint) {
+    _findUploadsByFingerprint(_fingerprint) {
       return Promise.resolve([]);
     }
-    removeUpload(_urlStorageKey) {
+    _removeUpload(_urlStorageKey) {
       return Promise.resolve();
     }
-    addUpload(_urlStorageKey, _upload) {
+    _addUpload(_urlStorageKey, _upload) {
       return Promise.resolve(undefined);
     }
   }
@@ -1140,35 +1140,35 @@
   }
 
   const defaultOptions$1 = {
-    endpoint: undefined,
-    uploadUrl: undefined,
-    metadata: {},
-    metadataForPartialUploads: {},
+    _endpoint: undefined,
+    _uploadUrl: undefined,
+    _metadata: {},
+    _metadataForPartialUploads: {},
     fingerprint: undefined,
-    uploadSize: undefined,
-    onProgress: undefined,
-    onChunkComplete: undefined,
-    onSuccess: undefined,
-    onError: undefined,
-    onUploadUrlAvailable: undefined,
-    overridePatchMethod: false,
-    headers: {},
-    addRequestId: false,
-    onBeforeRequest: undefined,
-    onAfterResponse: undefined,
-    onShouldRetry: defaultOnShouldRetry,
-    chunkSize: Number.POSITIVE_INFINITY,
-    retryDelays: [0, 1000, 3000, 5000],
-    parallelUploads: 1,
-    parallelUploadBoundaries: undefined,
-    storeFingerprintForResuming: true,
-    removeFingerprintOnSuccess: false,
-    uploadLengthDeferred: false,
-    uploadDataDuringCreation: false,
+    _uploadSize: undefined,
+    _onProgress: undefined,
+    _onChunkComplete: undefined,
+    _onSuccess: undefined,
+    _onError: undefined,
+    _onUploadUrlAvailable: undefined,
+    _overridePatchMethod: false,
+    _headers: {},
+    _addRequestId: false,
+    _onBeforeRequest: undefined,
+    _onAfterResponse: undefined,
+    _onShouldRetry: defaultOnShouldRetry,
+    _chunkSize: Number.POSITIVE_INFINITY,
+    _retryDelays: [0, 1000, 3000, 5000],
+    _parallelUploads: 1,
+    _parallelUploadBoundaries: undefined,
+    _storeFingerprintForResuming: true,
+    _removeFingerprintOnSuccess: false,
+    _uploadLengthDeferred: false,
+    _uploadDataDuringCreation: false,
     urlStorage: undefined,
     fileReader: undefined,
     httpStack: undefined,
-    protocol: PROTOCOL_TUS_V1
+    _protocol: PROTOCOL_TUS_V1
   };
   class BaseUpload {
     _options;
@@ -1233,16 +1233,16 @@
 
       // Cast chunkSize to integer
       // TODO: Remove this cast
-      this._options.chunkSize = Number(this._options.chunkSize);
-      this._uploadLengthDeferred = this._options.uploadLengthDeferred;
+      this._options._chunkSize = Number(this._options._chunkSize);
+      this._uploadLengthDeferred = this._options._uploadLengthDeferred;
       this._file = file;
     }
     async _findPreviousUploads() {
-      const fingerprint = await this._options.fingerprint(this._file, this._options);
+      const fingerprint = await this._options._fingerprint(this._file, this._options);
       if (!fingerprint) {
         throw new Error('tus: unable to calculate fingerprint for this input file');
       }
-      return await this._options.urlStorage.findUploadsByFingerprint(fingerprint);
+      return await this._options._urlStorage._findUploadsByFingerprint(fingerprint);
     }
     _resumeFromPreviousUpload(previousUpload) {
       this._url = previousUpload.uploadUrl || null;
@@ -1254,28 +1254,28 @@
         this._emitError(new Error('tus: no file or stream to upload provided'));
         return;
       }
-      if (![PROTOCOL_TUS_V1, PROTOCOL_IETF_DRAFT_03, PROTOCOL_IETF_DRAFT_05].includes(this._options.protocol)) {
-        this._emitError(new Error(`tus: unsupported protocol ${this._options.protocol}`));
+      if (![PROTOCOL_TUS_V1, PROTOCOL_IETF_DRAFT_03, PROTOCOL_IETF_DRAFT_05].includes(this._options._protocol)) {
+        this._emitError(new Error(`tus: unsupported protocol ${this._options._protocol}`));
         return;
       }
-      if (!this._options.endpoint && !this._options.uploadUrl && !this._url) {
+      if (!this._options._endpoint && !this._options._uploadUrl && !this._url) {
         this._emitError(new Error('tus: neither an endpoint or an upload URL is provided'));
         return;
       }
       const {
-        retryDelays
+        _retryDelays: retryDelays
       } = this._options;
       if (retryDelays != null && Object.prototype.toString.call(retryDelays) !== '[object Array]') {
         this._emitError(new Error('tus: the `retryDelays` option must either be an array or null'));
         return;
       }
-      if (this._options.parallelUploads > 1) {
+      if (this._options._parallelUploads > 1) {
         // Test which options are incompatible with parallel uploads.
-        if (this._options.uploadUrl != null) {
+        if (this._options._uploadUrl != null) {
           this._emitError(new Error('tus: cannot use the `uploadUrl` option when parallelUploads is enabled'));
           return;
         }
-        if (this._options.uploadSize != null) {
+        if (this._options._uploadSize != null) {
           this._emitError(new Error('tus: cannot use the `uploadSize` option when parallelUploads is enabled'));
           return;
         }
@@ -1284,12 +1284,12 @@
           return;
         }
       }
-      if (this._options.parallelUploadBoundaries) {
-        if (this._options.parallelUploads <= 1) {
+      if (this._options._parallelUploadBoundaries) {
+        if (this._options._parallelUploads <= 1) {
           this._emitError(new Error('tus: cannot use the `parallelUploadBoundaries` option when `parallelUploads` is disabled'));
           return;
         }
-        if (this._options.parallelUploads !== this._options.parallelUploadBoundaries.length) {
+        if (this._options._parallelUploads !== this._options._parallelUploadBoundaries.length) {
           this._emitError(new Error('tus: the `parallelUploadBoundaries` must have the same length as the value of `parallelUploads`'));
           return;
         }
@@ -1308,12 +1308,12 @@
       });
     }
     async _prepareAndStartUpload() {
-      this._fingerprint = await this._options.fingerprint(this._file, this._options);
+      this._fingerprint = await this._options._fingerprint(this._file, this._options);
       if (this._fingerprint == null) ; else {
         log(`Calculated fingerprint: ${this._fingerprint}`);
       }
       if (this._source == null) {
-        this._source = await this._options.fileReader.openFile(this._file, this._options.chunkSize);
+        this._source = await this._options._fileReader._openFile(this._file, this._options._chunkSize);
       }
 
       // First, we look at the uploadLengthDeferred option.
@@ -1321,8 +1321,8 @@
       // Finally, we try to use the calculated size from the source object.
       if (this._uploadLengthDeferred) {
         this._size = null;
-      } else if (this._options.uploadSize != null) {
-        this._size = Number(this._options.uploadSize);
+      } else if (this._options._uploadSize != null) {
+        this._size = Number(this._options._uploadSize);
         if (Number.isNaN(this._size)) {
           throw new Error('tus: cannot convert `uploadSize` option into a number');
         }
@@ -1335,7 +1335,7 @@
 
       // If the upload was configured to use multiple requests or if we resume from
       // an upload which used multiple requests, we start a parallel upload.
-      if (this._options.parallelUploads > 1 || this._parallelUploadUrls != null) {
+      if (this._options._parallelUploads > 1 || this._parallelUploadUrls != null) {
         await this._startParallelUpload();
       } else {
         await this._startSingleUpload();
@@ -1352,14 +1352,14 @@
       const totalSize = this._size;
       let totalProgress = 0;
       this._parallelUploads = [];
-      const partCount = this._parallelUploadUrls != null ? this._parallelUploadUrls.length : this._options.parallelUploads;
+      const partCount = this._parallelUploadUrls != null ? this._parallelUploadUrls.length : this._options._parallelUploads;
       if (this._size == null) {
         throw new Error('tus: Expected _size to be set');
       }
 
       // The input file will be split into multiple slices which are uploaded in separate
       // requests. Here we get the start and end position for the slices.
-      const partsBoundaries = this._options.parallelUploadBoundaries ?? splitSizeIntoParts(this._size, partCount);
+      const partsBoundaries = this._options._parallelUploadBoundaries ?? splitSizeIntoParts(this._size, partCount);
 
       // Attach URLs from previous uploads, if available.
       const parts = partsBoundaries.map((part, index) => ({
@@ -1378,33 +1378,33 @@
         // @ts-expect-error We know that `_source` is not null here.
         const {
           _value: value
-        } = await this._source._slice(part.start, part.end);
+        } = await this._source._slice(part._start, part._end);
         return new Promise((resolve, reject) => {
           // Merge with the user supplied options but overwrite some values.
           const options = {
             ...this._options,
             // If available, the partial upload should be resumed from a previous URL.
-            uploadUrl: part.uploadUrl || null,
+            _uploadUrl: part.uploadUrl || null,
             // We take manually care of resuming for partial uploads, so they should
             // not be stored in the URL storage.
-            storeFingerprintForResuming: false,
-            removeFingerprintOnSuccess: false,
+            _storeFingerprintForResuming: false,
+            _removeFingerprintOnSuccess: false,
             // Reset the parallelUploads option to not cause recursion.
-            parallelUploads: 1,
+            _parallelUploads: 1,
             // Reset this option as we are not doing a parallel upload.
-            parallelUploadBoundaries: null,
-            metadata: this._options.metadataForPartialUploads,
+            _parallelUploadBoundaries: null,
+            _metadata: this._options._metadataForPartialUploads,
             // Add the header to indicate the this is a partial upload.
-            headers: {
-              ...this._options.headers,
+            _headers: {
+              ...this._options._headers,
               'Upload-Concat': 'partial'
             },
             // Reject or resolve the promise if the upload errors or completes.
-            onSuccess: resolve,
-            onError: reject,
+            _onSuccess: resolve,
+            _onError: reject,
             // Based in the progress for this partial upload, calculate the progress
             // for the entire final upload.
-            onProgress: newPartProgress => {
+            _onProgress: newPartProgress => {
               totalProgress = totalProgress - lastPartProgress + newPartProgress;
               lastPartProgress = newPartProgress;
               if (totalSize == null) {
@@ -1414,7 +1414,7 @@
             },
             // Wait until every partial upload has an upload URL, so we can add
             // them to the URL storage.
-            onUploadUrlAvailable: async () => {
+            _onUploadUrlAvailable: async () => {
               // @ts-expect-error We know that _parallelUploadUrls is defined
               this._parallelUploadUrls[index] = upload._url;
               // Test if all uploads have received an URL
@@ -1442,14 +1442,14 @@
       // Wait until all partial uploads are finished and we can send the POST request for
       // creating the final upload.
       await Promise.all(uploads);
-      if (this._options.endpoint == null) {
+      if (this._options._endpoint == null) {
         throw new Error('tus: Expected options.endpoint to be set');
       }
-      const req = this._openRequest('POST', this._options.endpoint);
+      const req = this._openRequest('POST', this._options._endpoint);
       req._setHeader('Upload-Concat', `final;${this._parallelUploadUrls.join(' ')}`);
 
       // Add metadata if values have been added
-      const metadata = encodeMetadata(this._options.metadata);
+      const metadata = encodeMetadata(this._options._metadata);
       if (metadata !== '') {
         req._setHeader('Upload-Metadata', metadata);
       }
@@ -1469,10 +1469,10 @@
       if (location == null) {
         throw new DetailedError('tus: invalid or missing Location header', undefined, req, res);
       }
-      if (this._options.endpoint == null) {
+      if (this._options._endpoint == null) {
         throw new Error('tus: Expeced endpoint to be defined.');
       }
-      this._url = resolveUrl(this._options.endpoint, location);
+      this._url = resolveUrl(this._options._endpoint, location);
       log(`Created upload at ${this._url}`);
       await this._emitSuccess(res);
     }
@@ -1496,9 +1496,9 @@
       }
 
       // A URL has manually been specified, so we try to resume
-      if (this._options.uploadUrl != null) {
-        log(`Resuming upload from provided URL: ${this._options.uploadUrl}`);
-        this._url = this._options.uploadUrl;
+      if (this._options._uploadUrl != null) {
+        log(`Resuming upload from provided URL: ${this._options._uploadUrl}`);
+        this._url = this._options._uploadUrl;
         return await this._resumeUpload();
       }
       return await this._createUpload();
@@ -1545,8 +1545,8 @@
     _emitError(err) {
       // Do not emit errors, e.g. from aborted HTTP requests, if the upload has been stopped.
       if (this._aborted) return;
-      if (typeof this._options.onError === 'function') {
-        this._options.onError(err);
+      if (typeof this._options._onError === 'function') {
+        this._options._onError(err);
       } else {
         throw err;
       }
@@ -1556,7 +1556,7 @@
       if (this._aborted) return;
 
       // Check if we should retry, when enabled, before sending the error to the user.
-      if (this._options.retryDelays != null) {
+      if (this._options._retryDelays != null) {
         // We will reset the attempt counter if
         // - we were already able to connect to the server (offset != null) and
         // - we were able to upload a small chunk of data to the server
@@ -1565,7 +1565,7 @@
           this._retryAttempt = 0;
         }
         if (shouldRetry(err, this._retryAttempt, this._options)) {
-          const delay = this._options.retryDelays[this._retryAttempt++];
+          const delay = this._options._retryDelays[this._retryAttempt++];
           this._offsetBeforeRetry = this._offset;
           this._retryTimeout = setTimeout(() => {
             this._start();
@@ -1585,13 +1585,13 @@
      * @api private
      */
     async _emitSuccess(lastResponse) {
-      if (this._options.removeFingerprintOnSuccess) {
+      if (this._options._removeFingerprintOnSuccess) {
         // Remove stored fingerprint and corresponding endpoint. This causes
         // new uploads of the same file to be treated as a different file.
         await this._removeFromUrlStorage();
       }
-      if (typeof this._options.onSuccess === 'function') {
-        this._options.onSuccess({
+      if (typeof this._options._onSuccess === 'function') {
+        this._options._onSuccess({
           _lastResponse: lastResponse
         });
       }
@@ -1606,8 +1606,8 @@
      * @api private
      */
     _emitProgress(bytesSent, bytesTotal) {
-      if (typeof this._options.onProgress === 'function') {
-        this._options.onProgress(bytesSent, bytesTotal);
+      if (typeof this._options._onProgress === 'function') {
+        this._options._onProgress(bytesSent, bytesTotal);
       }
     }
 
@@ -1621,8 +1621,8 @@
      * @api private
      */
     _emitChunkComplete(chunkSize, bytesAccepted, bytesTotal) {
-      if (typeof this._options.onChunkComplete === 'function') {
-        this._options.onChunkComplete(chunkSize, bytesAccepted, bytesTotal);
+      if (typeof this._options._onChunkComplete === 'function') {
+        this._options._onChunkComplete(chunkSize, bytesAccepted, bytesTotal);
       }
     }
 
@@ -1634,10 +1634,10 @@
      * @api private
      */
     async _createUpload() {
-      if (!this._options.endpoint) {
+      if (!this._options._endpoint) {
         throw new Error('tus: unable to create upload because no endpoint is provided');
       }
-      const req = this._openRequest('POST', this._options.endpoint);
+      const req = this._openRequest('POST', this._options._endpoint);
       if (this._uploadLengthDeferred) {
         req._setHeader('Upload-Defer-Length', '1');
       } else {
@@ -1648,17 +1648,17 @@
       }
 
       // Add metadata if values have been added
-      const metadata = encodeMetadata(this._options.metadata);
+      const metadata = encodeMetadata(this._options._metadata);
       if (metadata !== '') {
         req._setHeader('Upload-Metadata', metadata);
       }
       let res;
       try {
-        if (this._options.uploadDataDuringCreation && !this._uploadLengthDeferred) {
+        if (this._options._uploadDataDuringCreation && !this._uploadLengthDeferred) {
           this._offset = 0;
           res = await this._addChunkToRequest(req);
         } else {
-          if (this._options.protocol === PROTOCOL_IETF_DRAFT_03 || this._options.protocol === PROTOCOL_IETF_DRAFT_05) {
+          if (this._options._protocol === PROTOCOL_IETF_DRAFT_03 || this._options._protocol === PROTOCOL_IETF_DRAFT_05) {
             req._setHeader('Upload-Complete', '?0');
           }
           res = await this._sendRequest(req);
@@ -1676,13 +1676,13 @@
       if (location == null) {
         throw new DetailedError('tus: invalid or missing Location header', undefined, req, res);
       }
-      if (this._options.endpoint == null) {
+      if (this._options._endpoint == null) {
         throw new Error('tus: Expected options.endpoint to be set');
       }
-      this._url = resolveUrl(this._options.endpoint, location);
+      this._url = resolveUrl(this._options._endpoint, location);
       log(`Created upload at ${this._url}`);
-      if (typeof this._options.onUploadUrlAvailable === 'function') {
-        await this._options.onUploadUrlAvailable();
+      if (typeof this._options._onUploadUrlAvailable === 'function') {
+        await this._options._onUploadUrlAvailable();
       }
       if (this._size === 0) {
         // Nothing to upload and file was successfully created
@@ -1691,7 +1691,7 @@
         return;
       }
       await this._saveUploadInUrlStorage();
-      if (this._options.uploadDataDuringCreation) {
+      if (this._options._uploadDataDuringCreation) {
         await this._handleUploadResponse(req, res);
       } else {
         this._offset = 0;
@@ -1735,7 +1735,7 @@
           // on client errors since the file can not be found
           await this._removeFromUrlStorage();
         }
-        if (!this._options.endpoint) {
+        if (!this._options._endpoint) {
           // Don't attempt to create a new upload if no endpoint is provided.
           throw new DetailedError('tus: unable to resume upload (new upload cannot be created without an endpoint)', undefined, req, res);
         }
@@ -1757,11 +1757,11 @@
 
       // @ts-expect-error parseInt also handles undefined as we want it to
       const length = Number.parseInt(res._getHeader('Upload-Length'), 10);
-      if (Number.isNaN(length) && !this._uploadLengthDeferred && this._options.protocol === PROTOCOL_TUS_V1) {
+      if (Number.isNaN(length) && !this._uploadLengthDeferred && this._options._protocol === PROTOCOL_TUS_V1) {
         throw new DetailedError('tus: invalid or missing length value', undefined, req, res);
       }
-      if (typeof this._options.onUploadUrlAvailable === 'function') {
-        await this._options.onUploadUrlAvailable();
+      if (typeof this._options._onUploadUrlAvailable === 'function') {
+        await this._options._onUploadUrlAvailable();
       }
       await this._saveUploadInUrlStorage();
 
@@ -1797,7 +1797,7 @@
       // Some browser and servers may not support the PATCH method. For those
       // cases, you can tell tus-js-client to use a POST request with the
       // X-HTTP-Method-Override header for simulating a PATCH request.
-      if (this._options.overridePatchMethod) {
+      if (this._options._overridePatchMethod) {
         req = this._openRequest('POST', this._url);
         req._setHeader('X-HTTP-Method-Override', 'PATCH');
       } else {
@@ -1831,13 +1831,13 @@
      */
     async _addChunkToRequest(req) {
       const start = this._offset;
-      let end = this._offset + this._options.chunkSize;
+      let end = this._offset + this._options._chunkSize;
       req._setProgressHandler(bytesSent => {
         this._emitProgress(start + bytesSent, this._size);
       });
-      if (this._options.protocol === PROTOCOL_TUS_V1) {
+      if (this._options._protocol === PROTOCOL_TUS_V1) {
         req._setHeader('Content-Type', 'application/offset+octet-stream');
-      } else if (this._options.protocol === PROTOCOL_IETF_DRAFT_05) {
+      } else if (this._options._protocol === PROTOCOL_IETF_DRAFT_05) {
         req._setHeader('Content-Type', 'application/partial-upload');
       }
 
@@ -1881,7 +1881,7 @@
       if (value == null) {
         return await this._sendRequest(req);
       }
-      if (this._options.protocol === PROTOCOL_IETF_DRAFT_03 || this._options.protocol === PROTOCOL_IETF_DRAFT_05) {
+      if (this._options._protocol === PROTOCOL_IETF_DRAFT_03 || this._options._protocol === PROTOCOL_IETF_DRAFT_05) {
         req._setHeader('Upload-Complete', done ? '?1' : '?0');
       }
       this._emitProgress(this._offset, this._size);
@@ -1930,7 +1930,7 @@
      */
     async _removeFromUrlStorage() {
       if (!this._urlStorageKey) return;
-      await this._options.urlStorage.removeUpload(this._urlStorageKey);
+      await this._options._urlStorage._removeUpload(this._urlStorageKey);
       this._urlStorageKey = undefined;
     }
 
@@ -1944,12 +1944,12 @@
       // - if it was disabled in the option, or
       // - if no fingerprint was calculated for the input (i.e. a stream), or
       // - if the URL is already stored (i.e. key is set alread).
-      if (!this._options.storeFingerprintForResuming || !this._fingerprint || this._urlStorageKey != null) {
+      if (!this._options._storeFingerprintForResuming || !this._fingerprint || this._urlStorageKey != null) {
         return;
       }
       const storedUpload = {
         size: this._size,
-        metadata: this._options.metadata,
+        metadata: this._options._metadata,
         creationTime: new Date().toString(),
         urlStorageKey: this._fingerprint
       };
@@ -1961,7 +1961,7 @@
         // @ts-expect-error We still have to figure out the null/undefined situation.
         storedUpload.uploadUrl = this._url;
       }
-      const urlStorageKey = await this._options.urlStorage.addUpload(this._fingerprint, storedUpload);
+      const urlStorageKey = await this._options._urlStorage._addUpload(this._fingerprint, storedUpload);
       // TODO: Emit a waring if urlStorageKey is undefined. Should we even allow this?
       this._urlStorageKey = urlStorageKey;
     }
@@ -1997,19 +1997,19 @@
    * @api private
    */
   function openRequest(method, url, options) {
-    const req = options.httpStack.createRequest(method, url);
-    if (options.protocol === PROTOCOL_IETF_DRAFT_03) {
+    const req = options._httpStack._createRequest(method, url);
+    if (options._protocol === PROTOCOL_IETF_DRAFT_03) {
       req._setHeader('Upload-Draft-Interop-Version', '5');
-    } else if (options.protocol === PROTOCOL_IETF_DRAFT_05) {
+    } else if (options._protocol === PROTOCOL_IETF_DRAFT_05) {
       req._setHeader('Upload-Draft-Interop-Version', '6');
     } else {
       req._setHeader('Tus-Resumable', '1.0.0');
     }
-    const headers = options.headers || {};
+    const headers = options._headers || {};
     for (const [name, value] of Object.entries(headers)) {
       req._setHeader(name, value);
     }
-    if (options.addRequestId) {
+    if (options._addRequestId) {
       const requestId = uuid();
       req._setHeader('X-Request-ID', requestId);
     }
@@ -2023,12 +2023,12 @@
    * @api private
    */
   async function sendRequest(req, body, options) {
-    if (typeof options.onBeforeRequest === 'function') {
-      await options.onBeforeRequest(req);
+    if (typeof options._onBeforeRequest === 'function') {
+      await options._onBeforeRequest(req);
     }
     const res = await req._send(body);
-    if (typeof options.onAfterResponse === 'function') {
-      await options.onAfterResponse(req, res);
+    if (typeof options._onAfterResponse === 'function') {
+      await options._onAfterResponse(req, res);
     }
     return res;
   }
@@ -2067,12 +2067,12 @@
     // - the error is server error (i.e. not a status 4xx except a 409 or 423) or
     // a onShouldRetry is specified and returns true
     // - the browser does not indicate that we are offline
-    const isNetworkError = 'originalRequest' in err && err._originalRequest != null;
-    if (options.retryDelays == null || retryAttempt >= options.retryDelays.length || !isNetworkError) {
+    const isNetworkError = 'originalRequest' in err && err.originalRequest != null;
+    if (options._retryDelays == null || retryAttempt >= options._retryDelays.length || !isNetworkError) {
       return false;
     }
-    if (options && typeof options.onShouldRetry === 'function') {
-      return options.onShouldRetry(err, retryAttempt, options);
+    if (options && typeof options._onShouldRetry === 'function') {
+      return options._onShouldRetry(err, retryAttempt, options);
     }
     return defaultOnShouldRetry(err);
   }
@@ -2154,11 +2154,11 @@
       // Instead of keeping track of the retry attempts, we remove the first element from the delays
       // array. If the array is empty, all retry attempts are used up and we will bubble up the error.
       // We recursively call the terminate function will removing elements from the retryDelays array.
-      const delay = options.retryDelays[0];
-      const remainingDelays = options.retryDelays.slice(1);
+      const delay = options._retryDelays[0];
+      const remainingDelays = options._retryDelays.slice(1);
       const newOptions = {
         ...options,
-        retryDelays: remainingDelays
+        _retryDelays: remainingDelays
       };
       await wait(delay);
       await terminate(url, newOptions);
@@ -2456,7 +2456,7 @@
   }
 
   class BrowserFileReader {
-    async openFile(input, chunkSize) {
+    async _openFile(input, chunkSize) {
       // In React Native, when user selects a file, instead of a File or Blob,
       // you usually get a file object {} with a uri property that contains
       // a local path to the file. We use XMLHttpRequest to fetch
@@ -2489,13 +2489,13 @@
       return Promise.resolve(
       //@ts-expect-error TODO: We have to check the input type here
       // This can be fixed by moving the fingerprint function to the FileReader class
-      ['tus-br', file.name, file.type, file.size, file.lastModified, options.endpoint].join('-'));
+      ['tus-br', file.name, file.type, file.size, file.lastModified, options._endpoint].join('-'));
     }
     return Promise.resolve(null);
   }
   function reactNativeFingerprint(file, options) {
     const exifHash = file._exif ? hashCode(JSON.stringify(file._exif)) : 'noexif';
-    return ['tus-rn', file._name || 'noname', file._size || 'nosize', exifHash, options.endpoint].join('/');
+    return ['tus-rn', file._name || 'noname', file._size || 'nosize', exifHash, options._endpoint].join('/');
   }
   function hashCode(str) {
     // from https://stackoverflow.com/a/8831937/151666
@@ -2545,19 +2545,19 @@
   }
   const canStoreURLs = hasStorage;
   class WebStorageUrlStorage {
-    findAllUploads() {
+    _findAllUploads() {
       const results = this._findEntries('tus::');
       return Promise.resolve(results);
     }
-    findUploadsByFingerprint(fingerprint) {
+    _findUploadsByFingerprint(fingerprint) {
       const results = this._findEntries(`tus::${fingerprint}::`);
       return Promise.resolve(results);
     }
-    removeUpload(urlStorageKey) {
+    _removeUpload(urlStorageKey) {
       localStorage.removeItem(urlStorageKey);
       return Promise.resolve();
     }
-    addUpload(fingerprint, upload) {
+    _addUpload(fingerprint, upload) {
       const id = Math.round(Math.random() * 1e12);
       const key = `tus::${fingerprint}::${id}`;
       localStorage.setItem(key, JSON.stringify(upload));
@@ -2630,10 +2630,10 @@
   var isStreamExports = requireIsStream();
 
   class XHRHttpStack {
-    createRequest(method, url) {
+    _createRequest(method, url) {
       return new XHRRequest(method, url);
     }
-    getName() {
+    _getName() {
       return 'XHRHttpStack';
     }
   }
@@ -2719,10 +2719,10 @@
 
   const defaultOptions = {
     ...defaultOptions$1,
-    httpStack: new XHRHttpStack(),
-    fileReader: new BrowserFileReader(),
-    urlStorage: canStoreURLs ? new WebStorageUrlStorage() : new NoopUrlStorage(),
-    fingerprint
+    _httpStack: new XHRHttpStack(),
+    _fileReader: new BrowserFileReader(),
+    _urlStorage: canStoreURLs ? new WebStorageUrlStorage() : new NoopUrlStorage(),
+    _fingerprint: fingerprint
   };
   class Upload extends BaseUpload {
     constructor(file, options = {}) {
@@ -2781,19 +2781,21 @@
       });
       this._csrfToken = csrfToken;
       this._upload = new Upload(file, {
-        chunkSize,
-        endpoint: uploadUrl,
-        metadata: {
+        _chunkSize: chunkSize,
+        _endpoint: uploadUrl,
+        _metadata: {
           fieldName: fieldName,
           filename: file.name,
           formId: formId
         },
-        onAfterResponse: this._handleAfterResponse,
-        onBeforeRequest: this._addCsrTokenToRequest,
-        onError: this._handleError,
-        onProgress: this._handleProgress,
-        onSuccess: this._handleSuccess,
-        retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
+        _onAfterResponse: this._handleAfterResponse,
+        _onBeforeRequest: this._addCsrTokenToRequest,
+        _onError: this._handleError,
+        _onProgress: this._handleProgress,
+        _onSuccess: this._handleSuccess,
+        // Don't leave an entry in localStorage for every uploaded file
+        _removeFingerprintOnSuccess: true,
+        _retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
       });
       this._onError = undefined;
       this._onProgress = undefined;
