@@ -52,6 +52,8 @@ export default class TusUpload extends BaseUpload {
       onError: this.handleError,
       onProgress: this.handleProgress,
       onSuccess: this.handleSuccess,
+      // Don't leave an entry in localStorage for every uploaded file
+      removeFingerprintOnSuccess: true,
       retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
     });
 

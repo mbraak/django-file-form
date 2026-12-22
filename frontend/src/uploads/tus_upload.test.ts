@@ -185,6 +185,22 @@ describe("start", () => {
     expect(patchRequest).toHaveBeenCalledTimes(3);
   });
 
+  test("removes the upload from localStorage when it is finished", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+    try {
+      await startUpload();
+
+      expect(setItem).toHaveBeenCalledWith(
+        expect.stringMatching(/^tus::/),
+        expect.any(String)
+      );
+      expect(localStorage).toHaveLength(0);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
   test("calls onProgress while the file is uploaded", async () => {
     const tusUpload = createTusUpload();
     const onProgress = vi.fn();

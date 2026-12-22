@@ -4,6 +4,7 @@
 
 - Add type annotations and a `py.typed` marker, so type checkers such as mypy check code that uses django-file-form.
 - The JavaScript bundle is about 20% smaller.
+- Remove the localStorage entry of a tus upload when it's finished.
 
 **5.2.0 (November 8 2026)**
 
