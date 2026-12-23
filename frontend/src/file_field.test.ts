@@ -153,6 +153,13 @@ const existingFile: InitialFile = {
   type: "existing"
 };
 
+const existingFileInDirectory: InitialFile = {
+  display_name: "existing.txt",
+  name: "documents/existing.txt",
+  size: 1024,
+  type: "existing"
+};
+
 let tusAbort: MockInstance<TusUpload["abort"]>;
 let tusStart: MockInstance<TusUpload["start"]>;
 let s3Start: MockInstance<S3Upload["start"]>;
@@ -183,6 +190,28 @@ describe("constructor", () => {
     );
     expect(fileDiv?.querySelector(".dff-filesize")).toHaveTextContent("1 KB");
     expect(fileDiv?.querySelector(".dff-delete")).toBeInTheDocument();
+  });
+
+  test("renders the display name of an existing file", () => {
+    const { parent } = createFileField({ initial: [existingFileInDirectory] });
+
+    // A regular expression, because a string also matches a part of the text
+    expect(query(parent, ".dff-filename")).toHaveTextContent(
+      /^existing\.txt$/
+    );
+  });
+
+  test("dispatches an addUpload event with the name of an existing file", () => {
+    const listener = vi.fn();
+    document.addEventListener("addUpload", listener);
+
+    createFileField({ initial: [existingFileInDirectory] });
+
+    document.removeEventListener("addUpload", listener);
+
+    const event = listener.mock.calls[0]?.[0] as UploadEvent;
+
+    expect(event.detail.fileName).toBe("documents/existing.txt");
   });
 
   test("dispatches an addUpload event for an initial file", () => {
@@ -844,6 +873,20 @@ describe("clicking the filename", () => {
     });
   });
 
+  test("calls the onClick callback with the name instead of the display name", () => {
+    const onClick = vi.fn();
+    const { parent } = createFileField({
+      callbacks: { onClick },
+      initial: [existingFileInDirectory]
+    });
+
+    query(parent, ".dff-filename").click();
+
+    expect(onClick).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ fileName: "documents/existing.txt" })
+    );
+  });
+
   test("renders the filename as a button when there is an onClick callback", () => {
     const { parent } = createFileField({
       callbacks: { onClick: vi.fn() },
@@ -930,6 +973,20 @@ describe("announcements", () => {
     expect(getStatus(parent)).toBe("existing.txt removed");
   });
 
+  test("announces the display name of a deleted file", async () => {
+    const { fileField, parent } = createFileField({
+      initial: [existingFileInDirectory]
+    });
+
+    query(parent, ".dff-delete").click();
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(0);
+    });
+
+    expect(getStatus(parent)).toBe("existing.txt removed");
+  });
+
   test("announces a failed delete", async () => {
     vi.spyOn(ExistingFile.prototype, "delete").mockRejectedValue(
       new Error("Delete failed")
@@ -965,6 +1022,28 @@ describe("announcements", () => {
     getTusUpload(fileField).onSuccess?.();
 
     expect(getStatus(parent)).toBe("file.txt geüpload");
+  });
+});
+
+describe("existing file with the same display name as a new file", () => {
+  test("keeps both files", async () => {
+    const { fileField, input, uploadsInput } = createFileField({
+      initial: [existingFileInDirectory],
+      multiple: true
+    });
+
+    selectFiles(input, [mockFile("existing.txt")]);
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(2);
+    });
+
+    fileField.updatePlaceholderInput();
+
+    expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+      existingFileInDirectory,
+      expect.objectContaining({ name: "existing.txt", type: "tus" })
+    ]);
   });
 });
 

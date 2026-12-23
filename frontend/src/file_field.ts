@@ -150,18 +150,6 @@ class FileField {
     const { multiple, renderer } = this;
 
     const addInitialFile = (initialFile: InitialFile): void => {
-      const { size } = initialFile;
-      const name =
-        initialFile.type === "s3" && initialFile.original_name
-          ? initialFile.original_name
-          : initialFile.name;
-
-      const element = renderer.addUploadedFile(
-        name,
-        this.nextUploadIndex,
-        size
-      );
-
       const upload = createUploadedFile({
         csrfToken: this.csrfToken,
         initialFile,
@@ -169,6 +157,12 @@ class FileField {
         uploadUrl: this.uploadUrl
       });
       this.uploads.push(upload);
+
+      const element = renderer.addUploadedFile(
+        upload.displayName,
+        upload.uploadIndex,
+        initialFile.size
+      );
 
       this.emitEvent("addUpload", element, upload);
     };
@@ -239,7 +233,7 @@ class FileField {
     this.renderer.disableCancel(upload.uploadIndex);
     await upload.abort();
     this.removeUploadFromList(upload, moveFocus);
-    this.renderer.announce("{filename} removed", upload.name);
+    this.renderer.announce("{filename} removed", upload.displayName);
   }
 
   handleClick = (e: Event): void => {
@@ -286,7 +280,7 @@ class FileField {
 
   handleError = (upload: BaseUpload, error: unknown): void => {
     this.renderer.setError(upload.uploadIndex);
-    this.renderer.announce("Upload failed: {filename}", upload.name);
+    this.renderer.announce("Upload failed: {filename}", upload.displayName);
     upload.status = "error";
 
     const { onError } = this.callbacks;
@@ -324,7 +318,7 @@ class FileField {
 
     renderer.clearInput();
     renderer.setSuccess(upload.uploadIndex, upload.getSize());
-    renderer.announce("{filename} uploaded", upload.name);
+    renderer.announce("{filename} uploaded", upload.displayName);
     upload.status = "done";
 
     const { onSuccess } = this.callbacks;
@@ -390,14 +384,14 @@ class FileField {
         await upload.delete();
       } catch {
         this.renderer.setDeleteFailed(upload.uploadIndex, moveFocus);
-        this.renderer.announce("Delete failed: {filename}", upload.name);
+        this.renderer.announce("Delete failed: {filename}", upload.displayName);
         return;
       }
     }
 
     this.removeUploadFromList(upload, moveFocus);
     this.updatePlaceholderInput();
-    this.renderer.announce("{filename} removed", upload.name);
+    this.renderer.announce("{filename} removed", upload.displayName);
   }
 
   removeUploadFromList(upload: BaseUpload, moveFocus = false): void {

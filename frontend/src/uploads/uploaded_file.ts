@@ -9,6 +9,7 @@ import BaseUpload, {
 import { deleteUpload } from "./tus_utils.ts";
 
 interface BaseUploadedFileParameters {
+  displayName?: string;
   name: string;
   size: number;
   type: UploadType;
@@ -32,8 +33,14 @@ interface UploadedTusFileParameters {
 export abstract class BaseUploadedFile extends BaseUpload {
   size: number;
 
-  constructor({ name, size, type, uploadIndex }: BaseUploadedFileParameters) {
-    super({ name, status: "done", type, uploadIndex });
+  constructor({
+    displayName,
+    name,
+    size,
+    type,
+    uploadIndex
+  }: BaseUploadedFileParameters) {
+    super({ displayName, name, status: "done", type, uploadIndex });
 
     this.size = size;
   }
@@ -82,6 +89,7 @@ class PlaceholderFile extends BaseUploadedFile {
 export class ExistingFile extends BaseUploadedFile {
   constructor(initialFile: InitialExistingFile, uploadIndex: number) {
     super({
+      displayName: initialFile.display_name,
       name: initialFile.name,
       size: initialFile.size,
       type: "existing",
@@ -95,6 +103,7 @@ export class ExistingFile extends BaseUploadedFile {
 
   public getInitialFile(): InitialExistingFile {
     return {
+      display_name: this.displayName,
       name: this.name,
       size: this.size,
       type: "existing"

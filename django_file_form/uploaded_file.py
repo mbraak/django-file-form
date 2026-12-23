@@ -14,10 +14,16 @@ from django.db.models.fields.files import FieldFile
 # Optional keys are in a subclass with total=False, because NotRequired needs Python 3.11.
 
 
-class InitialExistingFile(TypedDict):
+class _InitialExistingFileRequired(TypedDict):
+    # The name in the storage; identifies the file
     name: str
     size: int
     type: Literal["existing"]
+
+
+class InitialExistingFile(_InitialExistingFileRequired, total=False):
+    # The name that is shown to the user. Older versions of the frontend don't send it.
+    display_name: str
 
 
 class InitialPlaceholderFile(TypedDict):
@@ -173,7 +179,12 @@ def get_initial_data_from_field_file(
         return None
 
     try:
-        return {"name": field_file.name, "size": field_file.size, "type": "existing"}
+        return {
+            "display_name": os.path.basename(field_file.name),
+            "name": field_file.name,
+            "size": field_file.size,
+            "type": "existing",
+        }
     except Exception:
         return None
 
