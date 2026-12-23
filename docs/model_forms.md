@@ -50,7 +50,7 @@ class DocumentForm(FileFormMixin, ModelForm):
 
 - The method returns the `FieldFile` objects from the initial data of the form. It doesn't delete anything.
 - Don't delete all files that are missing from `cleaned_data`. Someone else can add a file while the page is open; then it isn't in the submitted data, but the user didn't remove it. `get_removed_files` leaves out such files.
-- This uses a hidden `<field>-shown` input. If you render the fields yourself, also render the hidden fields; see "Details". Without this input, `get_removed_files` returns an empty list for a `MultipleUploadedFileField`.
+- This uses a hidden `<field>-shown` input. If you render the fields yourself, also render the hidden fields; see [Details](details.md). Without this input, `get_removed_files` returns an empty list for a `MultipleUploadedFileField`.
 - For an `UploadedFileField`, it returns the old file if the user removed or replaced it.
 - Files that are missing from the storage are not on the page, so they are not returned for a `MultipleUploadedFileField`.
 
