@@ -123,7 +123,7 @@ from S3.
 
 If an uploaded file isn't in the bucket anymore, the form field gives a validation error with
 the code `file_not_found`. This can happen when a form is submitted twice and the first time moved
-or deleted the file. NB: S3 only reports that a file is missing if your credentials have the
+or deleted the file. Note that S3 only reports that a file is missing if your credentials have the
 `s3:ListBucket` permission. Without it, S3 responds with `403 Forbidden`, which is still raised as
 a `ClientError`.
 
