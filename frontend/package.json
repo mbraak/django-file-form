@@ -60,7 +60,7 @@
     "eslint-plugin-unicorn": "^81",
     "jsdom": "^31",
     "msw": "^3",
-    "rollup": "^4.54.0",
+    "rollup": "^5",
     "rollup-plugin-serve": "^3",
     "sass": "^1.97.1",
     "stylelint": "^18",
