@@ -938,6 +938,34 @@ class LiveTestCase(BaseLiveTestCase):
             {b"content1"},
         )
 
+    def test_model_form_multiple_edit_keeps_file_of_other_user(self):
+        page = self.page
+
+        example = Example2.objects.create(title="title1")
+
+        for name in ["one.txt", "two.txt"]:
+            example_file = ExampleFile(example=example)
+            example_file.input_file.save(name, ContentFile("original"))
+
+        page.open(f"/model_form_multiple/{example.id}")
+        page.find_upload_success_with_filename(filename="two.txt", upload_index=1)
+
+        # Someone else adds a file while the page is open
+        other_file = ExampleFile(example=example)
+        other_file.input_file.save("three.txt", ContentFile("other"))
+
+        page.delete_ajax_file(upload_index=0)
+        page.wait_until_upload_is_removed(upload_index=0)
+
+        page.submit()
+        page.assert_page_contains_text("Upload success")
+
+        self.assertCountEqual(
+            [f.input_file.name for f in example.files.all()],
+            ["example/two.txt", "example/three.txt"],
+        )
+        self.assertEqual(read_file(other_file.input_file), b"other")
+
     def test_model_form_multiple_edit_add_file(self):
         page = self.page
 

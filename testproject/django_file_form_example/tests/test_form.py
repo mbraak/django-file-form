@@ -4,7 +4,7 @@ from typing import Any
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.forms import Form
+from django.forms import CharField, Form
 from django.forms.widgets import FILE_INPUT_CONTRADICTION
 from django.test import TestCase, override_settings
 from django.utils.datastructures import MultiValueDict
@@ -14,7 +14,7 @@ from django_file_form.fields import MultipleUploadedFileField, UploadedFileField
 from django_file_form.forms import FileFormMixin
 from django_file_form.models import TemporaryUploadedFile
 from django_file_form.uploaded_file import PlaceholderUploadedFile, UploadedTusFile
-from django_file_form_example.models import Example
+from django_file_form_example.models import Example, Example2, ExampleFile
 from django_file_form_example.tests.utils.test_utils import (
     get_random_id,
     read_file,
@@ -100,6 +100,190 @@ def existing_uploads(*names):
     return json.dumps([{"type": "existing", "name": name, "size": 3} for name in names])
 
 
+class GetRemovedFilesTests(TestCase):
+    def setUp(self):
+        super().setUp()
+
+        self.example = Example2.objects.create(title="abc")
+        self.one, self.two = (self.add_file(name) for name in ["one.txt", "two.txt"])
+
+    def tearDown(self) -> None:
+        try:
+            remove_test_files()
+        finally:
+            super().tearDown()
+
+    def add_file(self, name):
+        example_file = ExampleFile(example=self.example)
+        example_file.input_file.save(name, ContentFile(b"abc"))
+        self.addCleanup(
+            example_file.input_file.storage.delete, str(example_file.input_file)
+        )
+        return example_file
+
+    def get_files(self):
+        return [f.input_file for f in self.example.files.order_by("pk")]
+
+    def submit(self, page, keep, form_class=TestForm, **data):
+        """Submit the form that was rendered as `page`; the initial files are current"""
+        form = form_class(
+            data={
+                "attachments-shown": page["attachments-shown"].value(),
+                "attachments-uploads": existing_uploads(
+                    *[f.input_file.name for f in keep]
+                ),
+                **data,
+            },
+            initial={"attachments": self.get_files()},
+        )
+        self.assertTrue(form.is_valid())
+        return form
+
+    def open_page(self):
+        return TestForm(initial={"attachments": self.get_files()})
+
+    def get_removed(self, form):
+        return [f.instance for f in form.get_removed_files("attachments")]
+
+    def test_removed_file(self):
+        form = self.submit(self.open_page(), keep=[self.one])
+
+        self.assertEqual(self.get_removed(form), [self.two])
+
+    def test_no_changes(self):
+        form = self.submit(self.open_page(), keep=[self.one, self.two])
+
+        self.assertEqual(self.get_removed(form), [])
+
+    def test_removed_all_files(self):
+        form = self.submit(self.open_page(), keep=[])
+
+        self.assertEqual(self.get_removed(form), [self.one, self.two])
+
+    def test_changes_after_the_page_was_opened(self):
+        page = self.open_page()
+        self.one.delete()
+        self.add_file("three.txt")
+
+        # The user removes the second file, and doesn't know about the third file
+        form = self.submit(page, keep=[self.one])
+
+        self.assertEqual(self.get_removed(form), [self.two])
+
+    def test_page_rendered_again_after_a_validation_error(self):
+        page = self.submit(self.open_page(), keep=[self.one])
+        self.add_file("three.txt")
+
+        form = self.submit(page, keep=[self.one])
+
+        self.assertEqual(self.get_removed(form), [self.two])
+
+    def test_without_valid_shown_input(self):
+        for shown in ["", "{invalid", "null", "1", '{"a": 1}', '["other.txt", 1, {}]']:
+            with self.subTest(shown=shown):
+                form = self.submit(
+                    self.open_page(), keep=[], **{"attachments-shown": shown}
+                )
+
+                self.assertEqual(self.get_removed(form), [])
+
+    def test_file_missing_from_storage(self):
+        self.one.input_file.storage.delete(self.one.input_file.name)
+
+        form = self.submit(self.open_page(), keep=[])
+
+        self.assertEqual(self.get_removed(form), [self.two])
+
+    def test_new_files_and_placeholders(self):
+        form_id = get_random_id()
+        create_temporary_uploaded_file(form_id, "attachments", "new.txt", b"new")
+        files = [*self.get_files(), PlaceholderUploadedFile("x.txt", size=1)]
+        page = TestForm(initial={"attachments": files})
+
+        form = TestForm(
+            data={
+                "form_id": form_id,
+                "attachments-shown": page["attachments-shown"].value(),
+                "attachments-uploads": "[]",
+            },
+            initial={"attachments": files},
+        )
+
+        self.assertEqual(self.get_removed(form), [self.one, self.two])
+        self.assertEqual(
+            [f.name for f in form.cleaned_data["attachments"]], ["new.txt"]
+        )
+
+    def test_form_prefix(self):
+        form = TestForm(
+            data={
+                "abc-attachments-shown": json.dumps([self.one.input_file.name]),
+                "abc-attachments-uploads": "[]",
+            },
+            initial={"attachments": self.get_files()},
+            prefix="abc",
+        )
+
+        self.assertEqual(self.get_removed(form), [self.one])
+
+    def test_disabled_field(self):
+        class DisabledForm(TestForm):
+            attachments = MultipleUploadedFileField(disabled=True, required=False)
+
+        form = self.submit(self.open_page(), keep=[], form_class=DisabledForm)
+
+        self.assertEqual(self.get_removed(form), [])
+
+    def test_invalid_form(self):
+        class RequiredForm(TestForm):
+            title = CharField()
+
+        form = RequiredForm(
+            data={
+                "attachments-shown": self.open_page()["attachments-shown"].value(),
+                "attachments-uploads": "[]",
+            },
+            initial={"attachments": self.get_files()},
+        )
+
+        self.assertEqual(self.get_removed(form), [])
+
+    def test_single_file(self):
+        form_id = get_random_id()
+        create_temporary_uploaded_file(form_id, "main_notebook", "new.txt", b"new")
+        existing = existing_uploads(self.one.input_file.name)
+
+        for description, data, removed in [
+            ("kept", {"main_notebook-uploads": existing}, []),
+            ("removed", {"main_notebook-uploads": "[]"}, [self.one]),
+            (
+                "replaced",
+                {"main_notebook-uploads": "[]", "form_id": form_id},
+                [self.one],
+            ),
+            (
+                "replaced without JavaScript",
+                {"main_notebook-uploads": existing, "form_id": form_id},
+                [self.one],
+            ),
+        ]:
+            with self.subTest(description):
+                form = TestForm(
+                    data=data, initial={"main_notebook": self.one.input_file}
+                )
+
+                self.assertEqual(
+                    [f.instance for f in form.get_removed_files("main_notebook")],
+                    removed,
+                )
+
+    def test_without_initial_files(self):
+        form = TestForm(data={})
+
+        self.assertEqual(form.get_removed_files("main_notebook"), [])
+        self.assertEqual(form.get_removed_files("attachments"), [])
+
+
 class FileFormMixinTests(TestCase):
     def tearDown(self) -> None:
         try:
@@ -115,6 +299,8 @@ class FileFormMixinTests(TestCase):
         self.assertTrue(form.fields["form_id"].initial)
         self.assertEqual(form.fields["main_notebook-uploads"].initial, "[]")
         self.assertEqual(form.fields["attachments-uploads"].initial, "[]")
+        self.assertEqual(form.fields["attachments-shown"].initial, "[]")
+        self.assertNotIn("main_notebook-shown", form.fields)
 
     def test_s3_upload_dir_on_class(self):
         form = S3TestForm()

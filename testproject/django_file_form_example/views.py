@@ -252,14 +252,10 @@ class FileModelFormMultipleMixin(FileModelFormMixin):
         instance = form.save()
 
         # remove deleted files
-        not_deleted_original_filenames = {
-            f.name for f in form.cleaned_data["input_file"] if isinstance(f, FieldFile)
-        }
-
-        for example_file in instance.files.all():
-            if example_file.input_file not in not_deleted_original_filenames:
-                example_file.input_file.delete()
-                example_file.delete()
+        for removed_file in form.get_removed_files("input_file"):
+            example_file = removed_file.instance
+            removed_file.delete(save=False)
+            example_file.delete()
 
         # create new files
         for f in form.cleaned_data["input_file"]:
