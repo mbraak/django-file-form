@@ -8,7 +8,9 @@
       "prefix-private-members",
       {
         "entry": "src/file_form.ts",
-        "prefixParameterKeys": true
+        "includePackages": ["tus-js-client"],
+        "prefixParameterKeys": true,
+        "tsconfig": "tsconfig.babel.json"
       }
     ],
     "@babel/plugin-transform-runtime"

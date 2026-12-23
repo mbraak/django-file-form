@@ -26,9 +26,16 @@ const babelConfigFile = includeCoverage
 const plugins = [
   alias({
     entries: [
+      // Use the TypeScript source, so that babel-plugin-prefix-private-members can
+      // rename its members; also see tsconfig.babel.json
       {
         find: "tus-js-client",
-        replacement: "tus-js-client/lib/browser/index.js"
+        replacement: fileURLToPath(
+          new URL(
+            "node_modules/tus-js-client/lib/browser/index.ts",
+            import.meta.url
+          )
+        )
       },
       // Smaller replacements for packages that tus-js-client uses for one function
       {
