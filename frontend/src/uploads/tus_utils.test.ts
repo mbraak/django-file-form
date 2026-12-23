@@ -10,7 +10,8 @@ import {
   vi
 } from "vitest";
 
-import { deleteUpload } from "./tus_utils.ts";
+import { createUploadError } from "../../testSetup/upload_error.ts";
+import { deleteUpload, getExceededMaxSize } from "./tus_utils.ts";
 
 const FILE_URL = "http://tus_endpoint.net/upload/file-id-1";
 
@@ -86,4 +87,48 @@ describe("deleteUpload", () => {
       );
     }
   );
+});
+
+describe("getExceededMaxSize", () => {
+  test("returns the maximum size when the file is too large", () => {
+    const error = createUploadError(413, { "Tus-Max-Size": "10" });
+
+    expect(getExceededMaxSize(error, 11)).toBe(10);
+  });
+
+  test("returns a maximum size of 0", () => {
+    const error = createUploadError(413, { "Tus-Max-Size": "0" });
+
+    expect(getExceededMaxSize(error, 1)).toBe(0);
+  });
+
+  test.each([
+    {
+      error: createUploadError(413, {}),
+      fileSize: 11,
+      name: "there is no Tus-Max-Size header"
+    },
+    {
+      error: createUploadError(413, { "Tus-Max-Size": "10" }),
+      fileSize: 10,
+      name: "the file is not larger than the maximum"
+    },
+    {
+      error: createUploadError(413, { "Tus-Max-Size": "10" }),
+      fileSize: undefined,
+      name: "the file size is unknown"
+    },
+    {
+      error: createUploadError(400, { "Tus-Max-Size": "10" }),
+      fileSize: 11,
+      name: "the server responds with another status"
+    },
+    {
+      error: new Error("failed"),
+      fileSize: 11,
+      name: "the error has no response"
+    }
+  ])("returns undefined when $name", ({ error, fileSize }) => {
+    expect(getExceededMaxSize(error, fileSize)).toBeUndefined();
+  });
 });

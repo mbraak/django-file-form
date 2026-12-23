@@ -264,6 +264,9 @@
     _announce(key, filename) {
       this._status.replaceChildren(document.createTextNode(this._formatTranslation(key, filename)));
     }
+    _announceTooLarge(filename, maxSize) {
+      this._status.replaceChildren(document.createTextNode(`${filename}: ${this._formatTooLarge(maxSize)}`));
+    }
     _clearInput() {
       this._input.value = "";
     }
@@ -322,8 +325,10 @@
         this._findDeleteButton(index)?.focus();
       }
     }
-    _setError(index) {
-      this._setErrorMessage(index, this._getTranslation("Upload failed"));
+
+    // maxSize: the maximum size in bytes, if the file is larger than that
+    _setError(index, maxSize) {
+      this._setErrorMessage(index, maxSize == null ? this._getTranslation("Upload failed") : this._formatTooLarge(maxSize));
       const el = this._findFileDiv(index);
       if (el) {
         el.classList.add("dff-upload-fail");
@@ -464,6 +469,9 @@
         }
       }
       return this._input;
+    }
+    _formatTooLarge(maxSize) {
+      return this._getTranslation("File is too large").replace("{size}", () => formatBytes(maxSize, 2));
     }
     _formatTranslation(key, filename) {
       // A replacer function, so that "$&" in the filename is not a pattern
@@ -2473,6 +2481,21 @@
     xhr.send(null);
   });
 
+  // The maximum upload size in bytes, if the server refused the file because it's
+  // larger than that; the server sends the maximum in the Tus-Max-Size header.
+  // A proxy can also respond with 413, but then the maximum is unknown.
+  const getExceededMaxSize = (error, fileSize) => {
+    if (!(error instanceof DetailedError) || fileSize == null) {
+      return undefined;
+    }
+    const response = error.originalResponse;
+    if (response?.getStatus() !== 413) {
+      return undefined;
+    }
+    const maxSize = parseInt(response.getHeader("Tus-Max-Size") ?? "", 10);
+    return fileSize > maxSize ? maxSize : undefined;
+  };
+
   class TusUpload extends BaseUpload$1 {
     _onError;
     _onProgress;
@@ -2904,9 +2927,15 @@
       }
     };
     _handleError = (upload, error) => {
-      this._renderer._setError(upload.uploadIndex);
-      this._renderer._announce("Upload failed: {filename}", upload._displayName);
+      const maxSize = getExceededMaxSize(error, upload.getSize());
+      this._renderer._setError(upload.uploadIndex, maxSize);
+      if (maxSize == null) {
+        this._renderer._announce("Upload failed: {filename}", upload._displayName);
+      } else {
+        this._renderer._announceTooLarge(upload._displayName, maxSize);
+      }
       upload.status = "error";
+      this._updatePlaceholderInput();
       const {
         onError
       } = this._callbacks;
@@ -3014,7 +3043,10 @@
       if (!input) {
         return;
       }
-      const placeholdersInfo = this._uploads.map(upload => upload._getInitialFile());
+
+      // Leave out failed uploads. Otherwise they are rendered as uploaded files when
+      // the form has validation errors.
+      const placeholdersInfo = this._uploads.filter(upload => upload.status !== "error").map(upload => upload._getInitialFile());
       input.value = JSON.stringify(placeholdersInfo);
     }
     async _uploadFile(file) {

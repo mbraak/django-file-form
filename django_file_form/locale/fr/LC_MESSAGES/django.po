@@ -62,3 +62,8 @@ msgstr "Échec du téléversement : {filename}"
 #, python-brace-format
 msgid "Delete failed: {filename}"
 msgstr "Échec de la suppression : {filename}"
+
+#: fields.py widgets/base_upload_widget.py
+#, python-brace-format
+msgid "File is too large. The maximum size is {size}."
+msgstr "Le fichier est trop volumineux. La taille maximale est de {size}."

@@ -1,9 +1,14 @@
 from typing import Any
 
 from django.core import validators
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import UploadedFile
 from django.forms import FileField
 from django.forms.widgets import FILE_INPUT_CONTRADICTION, Widget
+from django.template.defaultfilters import filesizeformat
+from django.utils.translation import gettext_lazy as _
 
+from .conf import get_max_upload_size
 from .models import TemporaryUploadedFile
 from .uploaded_file import UploadedTusFile
 from .util import get_list
@@ -13,6 +18,9 @@ from .widgets.base_upload_widget import BaseUploadWidget
 
 class UploadedFileField(FileField):
     widget: type[BaseUploadWidget] = UploadWidget
+    default_error_messages = {
+        "file_too_large": _("File is too large. The maximum size is {size}."),
+    }
 
     def __init__(self, *, accept: str | None = None, **kwargs: Any) -> None:
         self.accept = accept
@@ -20,6 +28,27 @@ class UploadedFileField(FileField):
         super().__init__(**kwargs)
 
     # override
+
+    def to_python(self, data: Any) -> Any:
+        file = super().to_python(data)
+
+        # The tus server already refuses a large file, but without JavaScript the
+        # file is part of the form post. Existing files, placeholders and S3 files
+        # are not an UploadedFile.
+        max_size = get_max_upload_size()
+
+        if (
+            max_size is not None
+            and isinstance(file, UploadedFile)
+            and file.size is not None
+            and file.size > max_size
+        ):
+            message = self.error_messages["file_too_large"].format(
+                size=filesizeformat(max_size)
+            )
+            raise ValidationError(f"{file.name}: {message}", code="file_too_large")
+
+        return file
 
     def widget_attrs(self, widget: Widget) -> dict[str, Any]:
         if self.accept:

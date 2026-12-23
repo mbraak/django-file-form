@@ -2,6 +2,9 @@
 
 **development**
 
+- When a file is larger than `FILE_FORM_MAX_UPLOAD_SIZE`, show the maximum size instead of "Upload failed".
+- `UploadedFileField` and `MultipleUploadedFileField` check `FILE_FORM_MAX_UPLOAD_SIZE`. Before, a larger file was accepted when it was posted without JavaScript.
+- Don't show a failed upload as an uploaded file when the form is rendered again with validation errors.
 - Support dark mode: the border, the progress bar and the error messages have darker or lighter colors when the page has a dark `color-scheme`, for example in the Django admin.
 - Show the name of an existing file without the directory; for example, `report.txt` instead of `documents/report.txt`. The `name` of the upload object and the `fileName` in the JavaScript events and the `onClick` callback still include the directory.
 

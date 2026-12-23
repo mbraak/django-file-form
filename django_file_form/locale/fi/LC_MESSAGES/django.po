@@ -65,3 +65,8 @@ msgstr "Lataus epäonnistui: {filename}"
 #, python-brace-format
 msgid "Delete failed: {filename}"
 msgstr "Poisto epäonnistui: {filename}"
+
+#: fields.py widgets/base_upload_widget.py
+#, python-brace-format
+msgid "File is too large. The maximum size is {size}."
+msgstr "Tiedosto on liian suuri. Enimmäiskoko on {size}."

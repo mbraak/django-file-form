@@ -6,6 +6,7 @@ import DropArea from "./drop_area.ts";
 import RenderUploadFile from "./render_upload_file.ts";
 import S3Upload from "./uploads/s3_upload.ts";
 import TusUpload from "./uploads/tus_upload.ts";
+import { getExceededMaxSize } from "./uploads/tus_utils.ts";
 import { createUploadedFile } from "./uploads/uploaded_file.ts";
 import {
   findInput,
@@ -279,9 +280,18 @@ class FileField {
   };
 
   handleError = (upload: BaseUpload, error: unknown): void => {
-    this.renderer.setError(upload.uploadIndex);
-    this.renderer.announce("Upload failed: {filename}", upload.displayName);
+    const maxSize = getExceededMaxSize(error, upload.getSize());
+
+    this.renderer.setError(upload.uploadIndex, maxSize);
+
+    if (maxSize == null) {
+      this.renderer.announce("Upload failed: {filename}", upload.displayName);
+    } else {
+      this.renderer.announceTooLarge(upload.displayName, maxSize);
+    }
+
     upload.status = "error";
+    this.updatePlaceholderInput();
 
     const { onError } = this.callbacks;
 
@@ -422,9 +432,11 @@ class FileField {
       return;
     }
 
-    const placeholdersInfo: InitialFile[] = this.uploads.map(upload =>
-      upload.getInitialFile()
-    );
+    // Leave out failed uploads. Otherwise they are rendered as uploaded files when
+    // the form has validation errors.
+    const placeholdersInfo: InitialFile[] = this.uploads
+      .filter(upload => upload.status !== "error")
+      .map(upload => upload.getInitialFile());
 
     input.value = JSON.stringify(placeholdersInfo);
   }
