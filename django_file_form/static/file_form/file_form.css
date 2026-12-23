@@ -2,7 +2,9 @@
   display: flex;
   flex-direction: column;
   margin: 16px 0;
-  outline: solid 1px #ddd;
+  outline: solid 1px;
+  outline-color: #ddd;
+  outline-color: light-dark(#ddd, #444);
   max-width: 40em;
   padding: 16px;
 }
@@ -11,7 +13,9 @@
   outline: none;
 }
 .dff-uploader .dff-files.dff-dropping {
-  outline: dashed 2px #ddd;
+  outline: dashed 2px;
+  outline-color: #ddd;
+  outline-color: light-dark(#ddd, #666);
 }
 .dff-uploader .dff-files .dff-file {
   margin-bottom: 8px;
@@ -35,6 +39,7 @@
 .dff-uploader .dff-files .dff-delete:disabled,
 .dff-uploader .dff-files button.dff-filename:disabled {
   color: #aaa;
+  color: light-dark(#aaa, #777);
   cursor: default;
 }
 .dff-uploader .dff-files span {
@@ -42,6 +47,7 @@
 }
 .dff-uploader .dff-progress {
   background-color: #ccc;
+  background-color: light-dark(#ccc, #444);
   width: 10em;
   height: 4px;
   display: inline-block;
@@ -53,6 +59,7 @@
   height: 100%;
   display: inline-block;
   background-color: green;
+  background-color: light-dark(green, #81c995);
   position: absolute;
   margin: 0;
 }
@@ -67,4 +74,5 @@
 .dff-uploader .dff-error {
   margin-left: 8px;
   color: red;
+  color: light-dark(red, #ff8a80);
 }

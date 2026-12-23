@@ -2,6 +2,7 @@
 
 **development**
 
+- Support dark mode: the border, the progress bar and the error messages have darker or lighter colors when the page has a dark `color-scheme`, for example in the Django admin.
 - Show the name of an existing file without the directory; for example, `report.txt` instead of `documents/report.txt`. The `name` of the upload object and the `fileName` in the JavaScript events and the `onClick` callback still include the directory.
 
 **5.2.1 (December 23 2026)**
