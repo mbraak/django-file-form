@@ -1,11 +1,14 @@
 import json
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.forms import Form
 from django.forms.widgets import FILE_INPUT_CONTRADICTION
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils.datastructures import MultiValueDict
+from django.utils.translation import override
 
 from django_file_form.fields import MultipleUploadedFileField, UploadedFileField
 from django_file_form.forms import FileFormMixin
@@ -374,3 +377,58 @@ class FieldTests(TestCase):
         self.assertIsNone(field.to_python([]))
         self.assertEqual(field.to_python([file]), [file])
         self.assertEqual(field.to_python(file), [file])
+
+
+@override_settings(FILE_FORM_MAX_UPLOAD_SIZE=3)
+class MaxUploadSizeTests(TestCase):
+    message = "File is too large. The maximum size is 3\xa0bytes."
+
+    def test_file_without_javascript(self):
+        for size, errors in [
+            (3, {}),
+            (4, {"main_notebook": [f"test.txt: {self.message}"]}),
+        ]:
+            with self.subTest(size=size):
+                file = SimpleUploadedFile("test.txt", b"a" * size)
+                form = TestForm(data={}, files={"main_notebook": file})
+
+                self.assertEqual(form.errors, errors)
+
+    def test_multiple_files_without_javascript(self):
+        files = [
+            SimpleUploadedFile("small.txt", b"abc"),
+            SimpleUploadedFile("large.txt", b"abcd"),
+        ]
+        form = TestForm(data={}, files=MultiValueDict({"attachments": files}))
+
+        self.assertEqual(form.errors, {"attachments": [f"large.txt: {self.message}"]})
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=None)
+    def test_no_maximum(self):
+        file = SimpleUploadedFile("test.txt", b"abcd")
+        form = TestForm(data={}, files={"main_notebook": file})
+
+        self.assertTrue(form.is_valid())
+
+    def test_placeholder_is_not_checked(self):
+        placeholder = PlaceholderUploadedFile(name="placeholder1.txt", size=100)
+        form = TestForm(data={}, files={}, initial={"attachments": [placeholder]})
+
+        self.assertTrue(form.is_valid())
+
+    def test_custom_message(self):
+        field = UploadedFileField(error_messages={"file_too_large": "Max {size}!"})
+
+        with self.assertRaises(ValidationError) as cm:
+            field.clean(SimpleUploadedFile("test.txt", b"abcd"))
+
+        self.assertEqual(cm.exception.messages, ["test.txt: Max 3\xa0bytes!"])
+        self.assertEqual(cm.exception.code, "file_too_large")
+
+    def test_translated_message(self):
+        # cspell:ignore Bestand
+        with (
+            override("nl"),
+            self.assertRaisesMessage(ValidationError, "Bestand is te groot."),
+        ):
+            UploadedFileField().clean(SimpleUploadedFile("test.txt", b"abcd"))

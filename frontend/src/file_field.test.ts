@@ -11,6 +11,7 @@ import {
 import type { Callbacks, UploadEvent } from "./file_field.ts";
 import type { InitialFile } from "./uploads/base_upload.ts";
 
+import { createUploadError } from "../testSetup/upload_error.ts";
 import FileField from "./file_field.ts";
 import S3Upload from "./uploads/s3_upload.ts";
 import TusUpload from "./uploads/tus_upload.ts";
@@ -114,8 +115,8 @@ const getUpload = (fileField: FileField, index = 0) => {
   return upload;
 };
 
-const getTusUpload = (fileField: FileField) => {
-  const upload = getUpload(fileField);
+const getTusUpload = (fileField: FileField, index = 0) => {
+  const upload = getUpload(fileField, index);
 
   if (!(upload instanceof TusUpload)) {
     throw new TypeError("Upload is not a tus upload");
@@ -681,6 +682,72 @@ describe("handleError", () => {
     expect(fileDiv?.querySelector(".dff-error")).toHaveTextContent(
       "Upload failed"
     );
+  });
+
+  test("renders and announces the maximum size when the file is too large", () => {
+    const onError = vi.fn();
+    const { fileField, input, parent } = createFileField({
+      callbacks: { onError },
+      translations: {
+        "File is too large": "Bestand is te groot. Maximaal {size}."
+      }
+    });
+    const error = createUploadError(413, { "Tus-Max-Size": "2" });
+
+    selectFiles(input, [mockFile("file.txt")]);
+    const upload = getTusUpload(fileField);
+    upload.onError?.(error);
+
+    expect(query(parent, ".dff-error")).toHaveTextContent(
+      "Bestand is te groot. Maximaal 2 Bytes."
+    );
+    expect(getStatus(parent)).toBe(
+      "file.txt: Bestand is te groot. Maximaal 2 Bytes."
+    );
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error, upload);
+  });
+
+  // Otherwise it's rendered as an uploaded file after a validation error
+  describe("leaves out the failed upload in the uploads input", () => {
+    const uploadTwoFiles = async () => {
+      const { fileField, input, uploadsInput } = createFileField({
+        multiple: true
+      });
+
+      selectFiles(input, [mockFile("failed.txt"), mockFile("success.txt")]);
+
+      await vi.waitFor(() => {
+        expect(fileField.uploads).toHaveLength(2);
+      });
+
+      return {
+        failed: getTusUpload(fileField, 0),
+        success: getTusUpload(fileField, 1),
+        uploadsInput
+      };
+    };
+
+    test("when it fails before another upload succeeds", async () => {
+      const { failed, success, uploadsInput } = await uploadTwoFiles();
+
+      failed.onError?.(new Error("failed"));
+      success.onSuccess?.();
+
+      expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+        expect.objectContaining({ name: "success.txt" })
+      ]);
+    });
+
+    test("when it fails after another upload succeeds", async () => {
+      const { failed, success, uploadsInput } = await uploadTwoFiles();
+
+      success.onSuccess?.();
+      failed.onError?.(new Error("failed"));
+
+      expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+        expect.objectContaining({ name: "success.txt" })
+      ]);
+    });
   });
 
   test("calls the onError callback for a tus upload", () => {

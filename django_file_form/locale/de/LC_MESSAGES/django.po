@@ -62,3 +62,8 @@ msgstr "Upload fehlgeschlagen: {filename}"
 #, python-brace-format
 msgid "Delete failed: {filename}"
 msgstr "Löschen fehlgeschlagen: {filename}"
+
+#: fields.py widgets/base_upload_widget.py
+#, python-brace-format
+msgid "File is too large. The maximum size is {size}."
+msgstr "Die Datei ist zu groß. Die maximale Größe beträgt {size}."

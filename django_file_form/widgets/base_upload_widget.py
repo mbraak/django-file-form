@@ -11,6 +11,7 @@ TRANSLATIONS = {
     "Upload failed": _("Upload failed"),
     "Drop your files here": _("Drop your files here"),
     "Invalid file type": _("Invalid file type. Try again"),
+    "File is too large": _("File is too large. The maximum size is {size}."),
     "Upload progress for {filename}": _("Upload progress for {filename}"),
     "{filename} uploaded": _("{filename} uploaded"),
     "{filename} removed": _("{filename} removed"),

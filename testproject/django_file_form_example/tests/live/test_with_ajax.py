@@ -353,6 +353,31 @@ class LiveTestCase(BaseLiveTestCase):
         el = page.find_upload_fail(temp_file)
         self.assertEqual(el.find_elements(By.CSS_SELECTOR, ".dff-delete"), [])
 
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=10)
+    def test_file_too_large(self):
+        page = self.page
+
+        large_file = page.create_temp_file("a" * 11)
+        small_file = page.create_temp_file("a" * 10)
+
+        page.open("/multiple")
+        page.upload_using_js(large_file)
+
+        el = page.find_upload_element(extra_class="dff-upload-fail")
+        self.assertEqual(
+            el.find_element(By.CSS_SELECTOR, ".dff-error").text,
+            "File is too large. The maximum size is 10 Bytes.",
+        )
+
+        page.upload_using_js(small_file)
+        page.find_upload_success(small_file, upload_index=1)
+
+        # The failed upload isn't shown as an uploaded file after a validation error
+        page.submit()
+        page.assert_page_contains_text("Title field is required")
+        page.find_upload_success(small_file, upload_index=0)
+        self.assertEqual(page.get_upload_count(), 1)
+
     @override_settings(FILE_FORM_MUST_LOGIN=True)
     def test_permission_success(self):
         page = self.page
