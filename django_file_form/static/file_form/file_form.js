@@ -561,16 +561,23 @@
   // Wait times in ms before retrying a failed request; there is one retry for each value
   const DEFAULT_RETRY_DELAYS = [0, 1000, 3000, 5000];
   let BaseUpload$1 = class BaseUpload {
+    /**
+     * The name that is shown to the user; the name identifies the file.
+     * @internal
+     */
+    _displayName;
     name;
     status;
     type;
     uploadIndex;
     constructor({
+      _displayName: displayName,
       _name: name,
       _status: status,
       _type: type,
       _uploadIndex: uploadIndex
     }) {
+      this._displayName = displayName ?? name;
       this.name = name;
       this.status = status;
       this.type = type;
@@ -2569,12 +2576,14 @@
   class BaseUploadedFile extends BaseUpload$1 {
     _size;
     constructor({
+      _displayName: displayName,
       _name: name,
       _size: size,
       _type: type,
       _uploadIndex: uploadIndex
     }) {
       super({
+        _displayName: displayName,
         _name: name,
         _status: "done",
         _type: type,
@@ -2618,6 +2627,7 @@
   class ExistingFile extends BaseUploadedFile {
     constructor(initialFile, uploadIndex) {
       super({
+        _displayName: initialFile.display_name,
         _name: initialFile.name,
         _size: initialFile.size,
         _type: "existing",
@@ -2629,6 +2639,7 @@
     }
     _getInitialFile() {
       return {
+        display_name: this._displayName,
         name: this.name,
         size: this._size,
         type: "existing"
@@ -2798,11 +2809,6 @@
         _renderer: renderer
       } = this;
       const addInitialFile = initialFile => {
-        const {
-          size
-        } = initialFile;
-        const name = initialFile.type === "s3" && initialFile.original_name ? initialFile.original_name : initialFile.name;
-        const element = renderer._addUploadedFile(name, this._nextUploadIndex, size);
         const upload = createUploadedFile({
           _csrfToken: this._csrfToken,
           _initialFile: initialFile,
@@ -2810,6 +2816,7 @@
           _uploadUrl: this._uploadUrl
         });
         this._uploads.push(upload);
+        const element = renderer._addUploadedFile(upload._displayName, upload.uploadIndex, initialFile.size);
         this._emitEvent("addUpload", element, upload);
       };
       if (multiple) {
@@ -2861,7 +2868,7 @@
       this._renderer._disableCancel(upload.uploadIndex);
       await upload.abort();
       this._removeUploadFromList(upload, moveFocus);
-      this._renderer._announce("{filename} removed", upload.name);
+      this._renderer._announce("{filename} removed", upload._displayName);
     }
     _handleClick = e => {
       const target = e.target;
@@ -2898,7 +2905,7 @@
     };
     _handleError = (upload, error) => {
       this._renderer._setError(upload.uploadIndex);
-      this._renderer._announce("Upload failed: {filename}", upload.name);
+      this._renderer._announce("Upload failed: {filename}", upload._displayName);
       upload.status = "error";
       const {
         onError
@@ -2927,7 +2934,7 @@
       this._updatePlaceholderInput();
       renderer._clearInput();
       renderer._setSuccess(upload.uploadIndex, upload.getSize());
-      renderer._announce("{filename} uploaded", upload.name);
+      renderer._announce("{filename} uploaded", upload._displayName);
       upload.status = "done";
       const {
         onSuccess
@@ -2980,13 +2987,13 @@
           await upload.delete();
         } catch {
           this._renderer._setDeleteFailed(upload.uploadIndex, moveFocus);
-          this._renderer._announce("Delete failed: {filename}", upload.name);
+          this._renderer._announce("Delete failed: {filename}", upload._displayName);
           return;
         }
       }
       this._removeUploadFromList(upload, moveFocus);
       this._updatePlaceholderInput();
-      this._renderer._announce("{filename} removed", upload.name);
+      this._renderer._announce("{filename} removed", upload._displayName);
     }
     _removeUploadFromList(upload, moveFocus = false) {
       this._renderer._deleteFile(upload.uploadIndex, moveFocus);

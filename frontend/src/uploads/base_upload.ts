@@ -1,6 +1,7 @@
 // Upload data that is exchanged with the server as JSON in the '<field>-uploads'
 // input. Keep these in sync with the TypedDicts in django_file_form/uploaded_file.py.
 export interface InitialExistingFile {
+  display_name?: string;
   name: string;
   size: number;
   type: "existing";
@@ -43,6 +44,7 @@ export type UploadType =
   | "uploadedTus";
 
 interface UploadParameters {
+  displayName?: string;
   name: string;
   status: UploadStatus;
   type: UploadType;
@@ -55,12 +57,24 @@ type UploadStatus = "done" | "error" | "uploading";
 export const DEFAULT_RETRY_DELAYS = [0, 1000, 3000, 5000];
 
 abstract class BaseUpload {
+  /**
+   * The name that is shown to the user; the name identifies the file.
+   * @internal
+   */
+  displayName: string;
   name: string;
   status: UploadStatus;
   type: UploadType;
   uploadIndex: number;
 
-  constructor({ name, status, type, uploadIndex }: UploadParameters) {
+  constructor({
+    displayName,
+    name,
+    status,
+    type,
+    uploadIndex
+  }: UploadParameters) {
+    this.displayName = displayName ?? name;
     this.name = name;
     this.status = status;
     this.type = type;

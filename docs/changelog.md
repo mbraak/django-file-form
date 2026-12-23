@@ -1,5 +1,9 @@
 ## Changelog
 
+**development**
+
+- Show the name of an existing file without the directory; for example, `report.txt` instead of `documents/report.txt`. The `name` of the upload object and the `fileName` in the JavaScript events and the `onClick` callback still include the directory.
+
 **5.2.1 (December 23 2026)**
 
 - Add type annotations and a `py.typed` marker, so type checkers such as mypy check code that uses django-file-form.
