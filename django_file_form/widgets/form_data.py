@@ -5,14 +5,19 @@ from typing import Any
 
 from django_file_form.uploaded_file import (
     InitialFile,
+    MissingS3UploadedFile,
     PlaceholderUploadedFile,
     S3UploadedFileWithId,
+)
+
+PlaceholderOrS3File = (
+    PlaceholderUploadedFile | S3UploadedFileWithId | MissingS3UploadedFile
 )
 
 
 def parse_placeholder_and_s3_upload(
     upload_data: InitialFile,
-) -> PlaceholderUploadedFile | S3UploadedFileWithId | None:
+) -> PlaceholderOrS3File | None:
     if upload_data["type"] == "placeholder":
         return PlaceholderUploadedFile(
             file_id=upload_data["id"],
@@ -20,12 +25,20 @@ def parse_placeholder_and_s3_upload(
             size=upload_data["size"],
         )
     elif upload_data["type"] == "s3":
-        return S3UploadedFileWithId(
-            file_id=upload_data["id"],
-            name=upload_data["name"],
-            original_name=upload_data["original_name"],
-            size=upload_data["size"],
-        )
+        try:
+            return S3UploadedFileWithId(
+                file_id=upload_data["id"],
+                name=upload_data["name"],
+                original_name=upload_data["original_name"],
+                size=upload_data["size"],
+            )
+        except FileNotFoundError:
+            return MissingS3UploadedFile(
+                file_id=upload_data["id"],
+                name=upload_data["name"],
+                original_name=upload_data["original_name"],
+                size=upload_data["size"],
+            )
     else:
         return None
 
@@ -38,7 +51,7 @@ class FormData:
     @cached_property
     def s3_and_placeholder_uploads(
         self,
-    ) -> list[PlaceholderUploadedFile | S3UploadedFileWithId]:
+    ) -> list[PlaceholderOrS3File]:
         uploads = [
             upload
             for upload_data in self._uploads_field

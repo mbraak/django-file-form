@@ -2,10 +2,15 @@ import json
 import os
 from unittest import mock
 
+from botocore.exceptions import ClientError
 from django.http import QueryDict
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from django_file_form.uploaded_file import PlaceholderUploadedFile, S3UploadedFileWithId
+from django_file_form.uploaded_file import (
+    MissingS3UploadedFile,
+    PlaceholderUploadedFile,
+    S3UploadedFileWithId,
+)
 from django_file_form.widgets.form_data import FormData
 from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
 
@@ -176,3 +181,52 @@ class S3FormDataTests(MockS3Mixin, TestCase):
             ).s3_and_placeholder_uploads
 
         self.assertEqual(upload.read(), b"abc")
+
+    def test_missing_s3_upload(self):
+        name = "temp_uploads/dir1/test.txt"
+        form_data = create_form_data(
+            uploads=[
+                {
+                    "type": "s3",
+                    "id": "id1",
+                    "name": name,
+                    "original_name": "test.txt",
+                    "size": 3,
+                }
+            ],
+            metadata={name: {"description": "abc"}},
+        )
+
+        [upload] = form_data.s3_and_placeholder_uploads
+        self.assertIsInstance(upload, MissingS3UploadedFile)
+        self.assertEqual(upload.name, name)
+        self.assertEqual(upload.original_name, "test.txt")
+        self.assertEqual(upload.metadata, {"description": "abc"})
+
+    def test_s3_upload_with_other_error(self):
+        """Don't tell the user that the file is missing when S3 denies access"""
+        error = ClientError(
+            {
+                "Error": {"Code": "403", "Message": "Forbidden"},
+                "ResponseMetadata": {"HTTPStatusCode": 403},
+            },
+            "HeadObject",
+        )
+
+        with (
+            mock.patch(
+                "storages.backends.s3.S3File.__init__", autospec=True, side_effect=error
+            ),
+            self.assertRaises(ClientError),
+        ):
+            _ = create_form_data(
+                uploads=[
+                    {
+                        "type": "s3",
+                        "id": "id1",
+                        "name": "temp_uploads/dir1/test.txt",
+                        "original_name": "test.txt",
+                        "size": 3,
+                    }
+                ]
+            ).s3_and_placeholder_uploads

@@ -1,25 +1,28 @@
+import json
 from typing import Any
 
 from django.core import validators
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
-from django.forms import FileField
+from django.forms import CharField, FileField, HiddenInput
 from django.forms.widgets import FILE_INPUT_CONTRADICTION, Widget
 from django.template.defaultfilters import filesizeformat
 from django.utils.translation import gettext_lazy as _
 
 from .conf import get_max_upload_size
 from .models import TemporaryUploadedFile
-from .uploaded_file import UploadedTusFile
+from .uploaded_file import MissingS3UploadedFile, UploadedTusFile
 from .util import get_list
 from .widgets import UploadMultipleWidget, UploadWidget
 from .widgets.base_upload_widget import BaseUploadWidget
+from .widgets.form_data import parse_placeholder_and_s3_upload
 
 
 class UploadedFileField(FileField):
     widget: type[BaseUploadWidget] = UploadWidget
     default_error_messages = {
         "file_too_large": _("File is too large. The maximum size is {size}."),
+        "file_not_found": _("File is no longer available. Please upload it again."),
     }
 
     def __init__(self, *, accept: str | None = None, **kwargs: Any) -> None:
@@ -30,6 +33,12 @@ class UploadedFileField(FileField):
     # override
 
     def to_python(self, data: Any) -> Any:
+        if isinstance(data, MissingS3UploadedFile):
+            raise ValidationError(
+                f"{data.original_name}: {self.error_messages['file_not_found']}",
+                code="file_not_found",
+            )
+
         file = super().to_python(data)
 
         # The tus server already refuses a large file, but without JavaScript the
@@ -113,7 +122,20 @@ class MultipleUploadedFileField(UploadedFileField):
         if data in validators.EMPTY_VALUES:
             return None
         elif isinstance(data, list):
-            return [super(MultipleUploadedFileField, self).to_python(f) for f in data]
+            files = []
+            errors = []
+
+            # Show the errors of all files
+            for f in data:
+                try:
+                    files.append(super().to_python(f))
+                except ValidationError as error:
+                    errors.append(error)
+
+            if errors:
+                raise ValidationError(errors)
+
+            return files
         else:
             return [data]
 
@@ -131,3 +153,34 @@ class MultipleUploadedFileField(UploadedFileField):
         )
 
         return [f.get_uploaded_file() for f in temporary_uploaded_files]
+
+
+class UploadsField(CharField):
+    """The hidden '<field>-uploads' input, with the uploads of a field as JSON"""
+
+    widget = HiddenInput
+
+    def bound_data(self, data: Any, initial: Any) -> Any:
+        """
+        Leave out the missing S3 files when the form is rendered again. Otherwise, the
+        widget shows them as uploaded files.
+        """
+        value = super().bound_data(data, initial)
+
+        if not value:
+            return value
+
+        uploads = json.loads(value)
+        available_uploads = [
+            upload
+            for upload in uploads
+            if upload["type"] != "s3"
+            or not isinstance(
+                parse_placeholder_and_s3_upload(upload), MissingS3UploadedFile
+            )
+        ]
+
+        if len(available_uploads) == len(uploads):
+            return value
+
+        return json.dumps(available_uploads)

@@ -164,6 +164,34 @@ class S3TestCase(BaseLiveTestCase):
         )
         self.assertEqual(read_file(example2.files.all()[0].input_file), b"content1")
 
+    def test_missing_file(self):
+        page = self.page
+        page.open("/s3multiple")
+
+        temp_file = page.create_temp_file("content1")
+
+        page.fill_title_field("abc")
+        page.upload_using_js(temp_file)
+        page.find_upload_success(temp_file)
+
+        [file_in_bucket] = self.bucket.objects.all()
+        file_in_bucket.delete()
+
+        page.submit()
+        page.assert_page_contains_text(
+            f"{temp_file.base_name()}: File is no longer available. "
+            "Please upload it again."
+        )
+        self.assertEqual(page.get_upload_count(), 0)
+
+        page.upload_using_js(temp_file)
+        page.find_upload_success(temp_file)
+        page.submit()
+        page.assert_page_contains_text("Upload success")
+
+        example2 = Example2.objects.get(title="abc")
+        self.assertEqual(read_file(example2.files.get().input_file), b"content1")
+
     def test_cancel_upload(self):
         page = self.page
         page.open("/s3multiple")
