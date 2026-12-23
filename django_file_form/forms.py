@@ -2,6 +2,7 @@ import json
 import uuid
 from typing import TYPE_CHECKING, Any, cast
 
+from django.db.models.fields.files import FieldFile
 from django.forms import CharField, Field, Form, HiddenInput
 from django.urls import reverse
 
@@ -37,6 +38,7 @@ class FileFormMixin(_FormBase):
         self._add_hidden_field("form_id", uuid.uuid4())
         self._add_upload_inputs()
         self._add_metadata_inputs()
+        self._add_shown_inputs()
 
     # override
 
@@ -86,6 +88,40 @@ class FileFormMixin(_FormBase):
                     prefixed_field_name, form_id
                 )
 
+    def get_removed_files(self, field_name: str) -> list[FieldFile]:
+        """
+        Returns the existing files of a field that the user removed or replaced. Use it
+        after the form is validated, to delete the files and their model instances
+        (file.instance).
+
+        For MultipleUploadedFileField, a file that wasn't on the page is not removed. For
+        example, someone else added it after the page was opened.
+        """
+        field = self.fields[field_name]
+
+        if field.disabled or not self.is_valid():
+            return []
+
+        # Not self.get_initial_for_field, because that leaves out the removed files
+        initial_files = [
+            f
+            for f in get_list(super().get_initial_for_field(field, field_name))
+            if isinstance(f, FieldFile) and f
+        ]
+        kept_names = {
+            f.name
+            for f in get_list(self.cleaned_data.get(field_name))
+            if isinstance(f, FieldFile)
+        }
+        removed_files = [f for f in initial_files if f.name not in kept_names]
+
+        if isinstance(field, MultipleUploadedFileField):
+            shown_names = self._get_shown_names(field_name)
+            return [f for f in removed_files if f.name in shown_names]
+        else:
+            # A single file is always replaced, also if it wasn't on the page
+            return removed_files
+
     # private
 
     def _add_hidden_field(self, name: str, initial: Any) -> None:
@@ -99,6 +135,20 @@ class FileFormMixin(_FormBase):
                 f"{field_name}-metadata",
                 json.dumps(self._get_metadata_for_field(field_name)),
             )
+
+    def _add_shown_inputs(self) -> None:
+        """
+        Add the names of the existing files that are on the page. The '-uploads' input
+        can't be used for this, because the JavaScript code updates it.
+        """
+        for field_name in self._file_form_field_names():
+            if isinstance(self.fields[field_name], MultipleUploadedFileField):
+                shown_names = [
+                    upload["name"]
+                    for upload in self._get_upload_data_for_field(field_name)
+                    if upload["type"] == "existing"
+                ]
+                self._add_hidden_field(f"{field_name}-shown", json.dumps(shown_names))
 
     def _add_upload_inputs(self) -> None:
         for field_name in self._file_form_field_names():
@@ -122,6 +172,14 @@ class FileFormMixin(_FormBase):
             for value in initial_values
             if hasattr(value, "metadata")
         }
+
+    def _get_shown_names(self, field_name: str) -> list[Any]:
+        try:
+            names = json.loads(self.cleaned_data.get(f"{field_name}-shown") or "[]")
+        except ValueError:
+            return []
+
+        return names if isinstance(names, list) else []
 
     def _get_upload_data_for_field(self, field_name: str) -> list[InitialFile]:
         uploaded_files = get_list(self.initial.get(field_name, []))
