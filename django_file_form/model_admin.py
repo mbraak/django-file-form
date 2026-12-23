@@ -59,7 +59,11 @@ def get_changed_fields(form: FileFormMixin) -> list[str]:
 
     hidden_fields = {"form_id", "s3_upload_dir", "upload_url"}
     for field_name in file_fields:
-        hidden_fields |= {f"{field_name}-metadata", f"{field_name}-uploads"}
+        hidden_fields |= {
+            f"{field_name}-metadata",
+            f"{field_name}-shown",
+            f"{field_name}-uploads",
+        }
 
     return [
         field_name
