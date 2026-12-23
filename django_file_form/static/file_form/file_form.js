@@ -582,6 +582,11 @@
     async delete() {
       //
     }
+
+    /**
+     * Not part of the public API, so its name may be mangled.
+     * @internal
+     */
   };
 
   // The request bodies of createMultipartUpload and completeMultipartUpload are
@@ -783,7 +788,7 @@
     getId() {
       return this._uploadId ?? undefined;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._uploadId ?? "",
         name: this._key ?? "",
@@ -2788,6 +2793,7 @@
           filename: file.name,
           formId: formId
         },
+<<<<<<< HEAD
         _onAfterResponse: this._handleAfterResponse,
         _onBeforeRequest: this._addCsrTokenToRequest,
         _onError: this._handleError,
@@ -2796,6 +2802,16 @@
         // Don't leave an entry in localStorage for every uploaded file
         _removeFingerprintOnSuccess: true,
         _retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
+=======
+        onAfterResponse: this._handleAfterResponse,
+        onBeforeRequest: this._addCsrTokenToRequest,
+        onError: this._handleError,
+        onProgress: this._handleProgress,
+        onSuccess: this._handleSuccess,
+        // Don't leave an entry in localStorage for every uploaded file
+        removeFingerprintOnSuccess: true,
+        retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
+>>>>>>> master
       });
       this._onError = undefined;
       this._onProgress = undefined;
@@ -2813,7 +2829,7 @@
     getId() {
       return this._id;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this.name,
@@ -2896,7 +2912,7 @@
     getId() {
       return undefined;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this.name,
@@ -2917,7 +2933,7 @@
     getId() {
       return undefined;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         name: this.name,
         size: this._size,
@@ -2941,7 +2957,7 @@
     getId() {
       return this._id;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this._key,
@@ -2977,7 +2993,7 @@
     getId() {
       return this._id;
     }
-    getInitialFile() {
+    _getInitialFile() {
       return {
         id: this._id,
         name: this.name,
@@ -3297,7 +3313,7 @@
       if (!input) {
         return;
       }
-      const placeholdersInfo = this._uploads.map(upload => upload.getInitialFile());
+      const placeholdersInfo = this._uploads.map(upload => upload._getInitialFile());
       input.value = JSON.stringify(placeholdersInfo);
     }
     async _uploadFile(file) {

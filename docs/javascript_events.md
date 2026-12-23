@@ -29,4 +29,3 @@ initUploadFields(form);
 * `fileName`: the file name
 * `metaDataField`: the metadata input. See 'Additional file metadata' in this document.
 * `upload`: the upload object. See the callbacks in 'JavaScript options' for its properties.
-* This API is experimental.
