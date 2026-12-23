@@ -2,6 +2,9 @@
 
 **development**
 
+- `FileFormAdmin`: delete the temporary files after the related objects are saved, instead of in `save_model`. This makes it possible to save uploaded files as related objects in the `save_m2m` method of the form.
+- `FileFormAdmin`: don't include internal fields such as `form_id` in the history of an object.
+- `FileFormAdmin`: fix saving a change list with `list_editable`.
 - When a file is larger than `FILE_FORM_MAX_UPLOAD_SIZE`, show the maximum size instead of "Upload failed".
 - `UploadedFileField` and `MultipleUploadedFileField` check `FILE_FORM_MAX_UPLOAD_SIZE`. Before, a larger file was accepted when it was posted without JavaScript.
 - Don't show a failed upload as an uploaded file when the form is rendered again with validation errors.
