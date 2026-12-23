@@ -426,6 +426,7 @@ class MaxUploadSizeTests(TestCase):
         self.assertEqual(cm.exception.code, "file_too_large")
 
     def test_translated_message(self):
+        # cspell:ignore Bestand
         with (
             override("nl"),
             self.assertRaisesMessage(ValidationError, "Bestand is te groot."),
