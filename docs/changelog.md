@@ -1,5 +1,9 @@
 ## Changelog
 
+**development**
+
+- Support dark mode: the border, the progress bar and the error messages have darker or lighter colors when the page has a dark `color-scheme`, for example in the Django admin.
+
 **5.2.1 (December 23 2026)**
 
 - Add type annotations and a `py.typed` marker, so type checkers such as mypy check code that uses django-file-form.

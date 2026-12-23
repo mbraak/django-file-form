@@ -1,9 +1,19 @@
+// The dark color is used when the page has a dark color-scheme, like the Django
+// admin in dark mode. Browsers without light-dark() use the light color.
+@mixin light-dark($property, $light, $dark) {
+  #{$property}: $light;
+  #{$property}: light-dark($light, $dark);
+}
+
 .dff-uploader {
   .dff-files {
     display: flex;
     flex-direction: column;
     margin: 16px 0;
-    outline: solid 1px #ddd;
+    outline: solid 1px;
+
+    @include light-dark(outline-color, #ddd, #444);
+
     max-width: 40em;
     padding: 16px;
 
@@ -13,7 +23,9 @@
     }
 
     &.dff-dropping {
-      outline: dashed 2px #ddd;
+      outline: dashed 2px;
+
+      @include light-dark(outline-color, #ddd, #666);
     }
 
     .dff-file {
@@ -37,7 +49,8 @@
       cursor: pointer;
 
       &:disabled {
-        color: #aaa;
+        @include light-dark(color, #aaa, #777);
+
         cursor: default;
       }
     }
@@ -48,7 +61,8 @@
   }
 
   .dff-progress {
-    background-color: #ccc;
+    @include light-dark(background-color, #ccc, #444);
+
     width: 10em;
     height: 4px;
     display: inline-block;
@@ -59,7 +73,9 @@
     .dff-progress-inner {
       height: 100%;
       display: inline-block;
-      background-color: green;
+
+      @include light-dark(background-color, green, #81c995);
+
       position: absolute;
       margin: 0;
     }
@@ -77,6 +93,7 @@
 
   .dff-error {
     margin-left: 8px;
-    color: red;
+
+    @include light-dark(color, red, #ff8a80);
   }
 }
