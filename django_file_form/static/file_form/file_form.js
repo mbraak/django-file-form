@@ -2793,7 +2793,6 @@
           filename: file.name,
           formId: formId
         },
-<<<<<<< HEAD
         _onAfterResponse: this._handleAfterResponse,
         _onBeforeRequest: this._addCsrTokenToRequest,
         _onError: this._handleError,
@@ -2802,16 +2801,6 @@
         // Don't leave an entry in localStorage for every uploaded file
         _removeFingerprintOnSuccess: true,
         _retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
-=======
-        onAfterResponse: this._handleAfterResponse,
-        onBeforeRequest: this._addCsrTokenToRequest,
-        onError: this._handleError,
-        onProgress: this._handleProgress,
-        onSuccess: this._handleSuccess,
-        // Don't leave an entry in localStorage for every uploaded file
-        removeFingerprintOnSuccess: true,
-        retryDelays: retryDelays ?? DEFAULT_RETRY_DELAYS
->>>>>>> master
       });
       this._onError = undefined;
       this._onProgress = undefined;
