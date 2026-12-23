@@ -1,6 +1,6 @@
 ## Changelog
 
-**development**
+**5.2.1 (December 23 2026)**
 
 - Add type annotations and a `py.typed` marker, so type checkers such as mypy check code that uses django-file-form.
 - The JavaScript bundle is about 20% smaller.
