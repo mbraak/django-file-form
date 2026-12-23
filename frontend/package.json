@@ -62,7 +62,7 @@
     "msw": "^3",
     "rollup": "^5",
     "rollup-plugin-serve": "^3",
-    "sass": "^1.97.1",
+    "sass": "^2.2.0",
     "stylelint": "^18",
     "stylelint-config-standard-scss": "^18",
     "typescript": "^6",
@@ -81,6 +81,9 @@
       "js-yaml": "^4.1.0"
     },
     "glob": "^14.0.4",
-    "minimatch": "^11.0.5"
+    "minimatch": "^11.0.5",
+    "vite": {
+      "sass": "$sass"
+    }
   }
 }
