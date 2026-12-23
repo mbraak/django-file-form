@@ -946,6 +946,34 @@ class LiveTestCase(BaseLiveTestCase):
             {b"content1", b"content2"},
         )
 
+    def test_model_form_multiple_edit_shows_display_name(self):
+        page = self.page
+
+        filename = "test1_" + get_random_id()
+        temp_file = page.create_temp_file("content2")
+
+        example = Example2.objects.create(title="title1")
+        ExampleFile.objects.create(
+            input_file=ContentFile("content1", filename), example=example
+        )
+
+        def assert_display_name():
+            page.find_upload_success_with_filename(filename=filename)
+            el = page.selenium.find_element(By.CSS_SELECTOR, ".dff-filename")
+            self.assertEqual(el.text, filename)
+
+        page.open(f"/model_form_multiple/{example.id}")
+        assert_display_name()
+
+        # The display name is still there after a validation error
+        page.upload_using_js(temp_file)
+        page.find_upload_success(temp_file, upload_index=1)
+        page.find_title_field().clear()
+        page.fill_title_field(" ")
+        page.submit()
+        page.assert_page_contains_text("This field is required")
+        assert_display_name()
+
     def test_model_form_multiple_edit_remove_all_files(self):
         page = self.page
 
