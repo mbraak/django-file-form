@@ -70,3 +70,7 @@ msgstr "Poisto epäonnistui: {filename}"
 #, python-brace-format
 msgid "File is too large. The maximum size is {size}."
 msgstr "Tiedosto on liian suuri. Enimmäiskoko on {size}."
+
+#: fields.py
+msgid "File is no longer available. Please upload it again."
+msgstr "Tiedosto ei ole enää saatavilla. Lataa se uudelleen."

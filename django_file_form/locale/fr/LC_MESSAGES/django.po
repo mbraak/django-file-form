@@ -67,3 +67,7 @@ msgstr "Échec de la suppression : {filename}"
 #, python-brace-format
 msgid "File is too large. The maximum size is {size}."
 msgstr "Le fichier est trop volumineux. La taille maximale est de {size}."
+
+#: fields.py
+msgid "File is no longer available. Please upload it again."
+msgstr "Le fichier n'est plus disponible. Veuillez le téléverser à nouveau."

@@ -67,3 +67,7 @@ msgstr "Löschen fehlgeschlagen: {filename}"
 #, python-brace-format
 msgid "File is too large. The maximum size is {size}."
 msgstr "Die Datei ist zu groß. Die maximale Größe beträgt {size}."
+
+#: fields.py
+msgid "File is no longer available. Please upload it again."
+msgstr "Die Datei ist nicht mehr verfügbar. Bitte laden Sie sie erneut hoch."

@@ -2,6 +2,8 @@
 
 **development**
 
+- S3 uploads: show a validation error when an uploaded file isn't in the bucket anymore, for example because the form is submitted twice. Before, this was a server error.
+- `MultipleUploadedFileField`: show the errors of all files instead of only the first one.
 - `FileFormAdmin`: delete the temporary files after the related objects are saved, instead of in `save_model`. This makes it possible to save uploaded files as related objects in the `save_m2m` method of the form.
 - `FileFormAdmin`: don't include internal fields such as `form_id` in the history of an object.
 - `FileFormAdmin`: fix saving a change list with `list_editable`.

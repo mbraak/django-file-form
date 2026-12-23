@@ -66,3 +66,7 @@ msgstr "Borrado fallido: {filename}"
 #, python-brace-format
 msgid "File is too large. The maximum size is {size}."
 msgstr "El archivo es demasiado grande. El tamaño máximo es {size}."
+
+#: fields.py
+msgid "File is no longer available. Please upload it again."
+msgstr "El archivo ya no está disponible. Vuelva a subirlo."

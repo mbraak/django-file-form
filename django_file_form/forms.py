@@ -9,6 +9,7 @@ from django.urls import reverse
 # "X as X" marks an explicit re-export for type checkers
 from .fields import MultipleUploadedFileField as MultipleUploadedFileField
 from .fields import UploadedFileField as UploadedFileField
+from .fields import UploadsField
 from .uploaded_file import InitialFile, get_initial_data_from_uploaded_file
 from .util import get_list
 
@@ -102,9 +103,9 @@ class FileFormMixin(_FormBase):
 
     def _add_upload_inputs(self) -> None:
         for field_name in self._file_form_field_names():
-            self._add_hidden_field(
-                f"{field_name}-uploads",
-                json.dumps(self._get_upload_data_for_field(field_name)),
+            self.fields[f"{field_name}-uploads"] = UploadsField(
+                initial=json.dumps(self._get_upload_data_for_field(field_name)),
+                required=False,
             )
 
     def _file_form_field_names(self) -> list[str]:

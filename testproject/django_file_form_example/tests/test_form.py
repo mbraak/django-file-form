@@ -15,6 +15,7 @@ from django_file_form.forms import FileFormMixin
 from django_file_form.models import TemporaryUploadedFile
 from django_file_form.uploaded_file import PlaceholderUploadedFile, UploadedTusFile
 from django_file_form_example.models import Example
+from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
 from django_file_form_example.tests.utils.test_utils import (
     get_random_id,
     read_file,
@@ -432,3 +433,92 @@ class MaxUploadSizeTests(TestCase):
             self.assertRaisesMessage(ValidationError, "Bestand is te groot."),
         ):
             UploadedFileField().clean(SimpleUploadedFile("test.txt", b"abcd"))
+
+
+def s3_upload(filename):
+    return {
+        "type": "s3",
+        "id": filename,
+        "name": f"temp_uploads/dir1/{filename}",
+        "original_name": filename,
+        "size": 3,
+    }
+
+
+class MissingS3FileTests(MockS3Mixin, TestCase):
+    def setUp(self):
+        super().setUp()
+
+        self.s3.put_object(
+            Bucket=BUCKET_NAME, Key="temp_uploads/dir1/found.txt", Body=b"abc"
+        )
+
+    def create_form(self, **uploads):
+        return TestForm(
+            data={
+                f"{field_name}-uploads": json.dumps(files)
+                for field_name, files in uploads.items()
+            },
+            s3_upload_dir="dir1",
+        )
+
+    def test_single_file(self):
+        form = self.create_form(main_notebook=[s3_upload("gone.txt")])
+
+        self.assertEqual(
+            form.errors,
+            {
+                "main_notebook": [
+                    "gone.txt: File is no longer available. Please upload it again."
+                ]
+            },
+        )
+        self.assertTrue(form.has_error("main_notebook", "file_not_found"))
+        self.assertEqual(form["main_notebook-uploads"].value(), "[]")
+        self.assertNotIn("temp_uploads", form.as_p())
+
+    def test_multiple_files(self):
+        existing = {"type": "existing", "name": "example/old.txt", "size": 1}
+        found = s3_upload("found.txt")
+        form = self.create_form(
+            attachments=[existing, s3_upload("a.txt"), found, s3_upload("b.txt")]
+        )
+
+        self.assertEqual(
+            form.errors["attachments"],
+            [
+                "a.txt: File is no longer available. Please upload it again.",
+                "b.txt: File is no longer available. Please upload it again.",
+            ],
+        )
+        # The other files are still there when the form is rendered again
+        self.assertEqual(
+            json.loads(form["attachments-uploads"].value()), [existing, found]
+        )
+
+    def test_available_file(self):
+        form = self.create_form(main_notebook=[s3_upload("found.txt")])
+
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data["main_notebook"].read(), b"abc")
+        self.assertEqual(
+            json.loads(form["main_notebook-uploads"].value()), [s3_upload("found.txt")]
+        )
+
+    def test_changed_data_after_the_file_is_deleted(self):
+        """The Django admin uses changed_data after the form is saved"""
+        form = self.create_form(main_notebook=[s3_upload("found.txt")])
+        self.assertTrue(form.is_valid())
+
+        self.s3.delete_object(Bucket=BUCKET_NAME, Key="temp_uploads/dir1/found.txt")
+
+        self.assertIn("main_notebook", form.changed_data)
+
+    def test_translations(self):
+        for language in ["de", "es", "fi", "fr", "nl"]:
+            with self.subTest(language=language), override(language):
+                form = self.create_form(main_notebook=[s3_upload("gone.txt")])
+
+                [error] = form.errors["main_notebook"]
+                self.assertTrue(error.startswith("gone.txt: "))
+                self.assertNotIn("File is no longer available", error)
