@@ -94,6 +94,6 @@
   .dff-error {
     margin-left: 8px;
 
-    @include light-dark(color, red, #ff8a80);
+    @include light-dark(color, #b00020, #ff8a80);
   }
 }

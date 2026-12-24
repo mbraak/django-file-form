@@ -189,7 +189,7 @@ describe("constructor", () => {
     expect(fileDiv?.querySelector(".dff-filename")).toHaveTextContent(
       "existing.txt"
     );
-    expect(fileDiv?.querySelector(".dff-filesize")).toHaveTextContent("1 KB");
+    expect(fileDiv?.querySelector(".dff-filesize")).toHaveTextContent("1.0 KB");
     expect(fileDiv?.querySelector(".dff-delete")).toBeInTheDocument();
   });
 
@@ -699,10 +699,10 @@ describe("handleError", () => {
     upload.onError?.(error);
 
     expect(query(parent, ".dff-error")).toHaveTextContent(
-      "Bestand is te groot. Maximaal 2 Bytes."
+      "Bestand is te groot. Maximaal 2 bytes."
     );
     expect(getStatus(parent)).toBe(
-      "file.txt: Bestand is te groot. Maximaal 2 Bytes."
+      "file.txt: Bestand is te groot. Maximaal 2 bytes."
     );
     expect(onError).toHaveBeenCalledExactlyOnceWith(error, upload);
   });

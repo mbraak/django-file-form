@@ -118,7 +118,7 @@ class S3TestCase(BaseLiveTestCase):
         page.fill_title_field("abc")
         page.upload_using_js(temp_file)
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
@@ -145,12 +145,12 @@ class S3TestCase(BaseLiveTestCase):
 
         page.upload_using_js(temp_file)
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         page.submit()
 
         page.assert_page_contains_text("Title field is required")
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         page.fill_title_field("abc")
         page.submit()
@@ -219,7 +219,7 @@ class S3TestCase(BaseLiveTestCase):
         page.fill_title_field("abc")
         page.upload_using_js(temp_file)
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
@@ -231,7 +231,7 @@ class S3TestCase(BaseLiveTestCase):
         temp_file.named_temporary_file.seek(0)
 
         page.upload_using_js(temp_file)
-        page.assert_page_contains_text("14 Bytes")
+        page.assert_page_contains_text("14 bytes")
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 2)
@@ -291,7 +291,7 @@ class S3TestCase(BaseLiveTestCase):
         page.find_upload_success(
             temp_file, upload_index=2, container_element=file_container
         )
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
@@ -385,7 +385,7 @@ class S3TestCase(BaseLiveTestCase):
             page.selenium.find_element(By.CSS_SELECTOR, "#id_form-0-input_file"),
         )
 
-        page.assert_page_contains_text("3 Bytes")
+        page.assert_page_contains_text("3 bytes")
 
         # form 2
         page.fill_title_field("def", form_prefix="form-1")
@@ -396,7 +396,7 @@ class S3TestCase(BaseLiveTestCase):
             page.selenium.find_element(By.CSS_SELECTOR, "#id_form-1-input_file"),
         )
 
-        page.assert_page_contains_text("4 Bytes")
+        page.assert_page_contains_text("4 bytes")
 
         # submit
         page.submit()

@@ -26,7 +26,7 @@ class AdminTestCase(BaseLiveTestCase):
         page.fill_input("title", "title1")
 
         page.upload_using_js(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         page.submit()
         page.assert_page_contains_text("Select example to change")
@@ -46,7 +46,7 @@ class AdminTestCase(BaseLiveTestCase):
 
             page.fill_input("title", "changed title")
             page.upload_using_js(temp_file)
-            page.assert_page_contains_text("11 Bytes")
+            page.assert_page_contains_text("11 bytes")
 
             page.submit()
             page.assert_page_contains_text("Select example to change")

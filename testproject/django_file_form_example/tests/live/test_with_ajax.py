@@ -39,7 +39,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         uploaded_file = TemporaryUploadedFile.objects.get()
@@ -219,7 +219,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.assert_page_contains_text("Title field is required")
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         page.fill_title_field("abc")
@@ -529,13 +529,13 @@ class LiveTestCase(BaseLiveTestCase):
             By.CSS_SELECTOR, ".dff-file-id-0.dff-upload-success"
         )
         assert "test_placeholder1.txt" in el.text
-        assert "1 KB" in el.text
+        assert "1.0 KB" in el.text
 
         el = page.selenium.find_element(
             By.CSS_SELECTOR, ".dff-file-id-1.dff-upload-success"
         )
         assert "test_placeholder2.txt" in el.text
-        assert "2 KB" in el.text
+        assert "2.0 KB" in el.text
 
         # add file
         temp_file = page.create_temp_file("content1")
@@ -643,13 +643,13 @@ class LiveTestCase(BaseLiveTestCase):
 
         page.upload_using_js(temp_file)
         page.find_upload_success(temp_file, upload_index=0)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         temp_file.named_temporary_file.write(b"test-test-test")
         temp_file.named_temporary_file.seek(0)
 
         page.upload_using_js(temp_file)
-        page.assert_page_contains_text("14 Bytes")
+        page.assert_page_contains_text("14 bytes")
 
         self.assertEqual(page.get_upload_count(), 1)
 
@@ -699,7 +699,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         uploaded_file = TemporaryUploadedFile.objects.get()
@@ -763,7 +763,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         page.submit()
@@ -797,14 +797,14 @@ class LiveTestCase(BaseLiveTestCase):
 
         page.open(f"/model_form/{example.id}")
 
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(page.find_title_field().get_property("value"), "title1")
 
         page.find_title_field().clear()
         page.fill_title_field("changed title")
 
         page.upload_using_js(temp_file)
-        page.assert_page_contains_text("11 Bytes")
+        page.assert_page_contains_text("11 bytes")
         page.submit()
 
         page.assert_page_contains_text("Upload success")
@@ -836,7 +836,7 @@ class LiveTestCase(BaseLiveTestCase):
 
         page = self.page
         page.open(f"/model_form/{example.id}")
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         page.delete_ajax_file()
         page.wait_until_upload_is_removed()
@@ -855,7 +855,7 @@ class LiveTestCase(BaseLiveTestCase):
 
         page = self.page
         page.open(f"/model_form/{example.id}")
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         page.submit()
         page.assert_page_contains_text("Upload success")
@@ -1108,5 +1108,5 @@ class LiveTestCase(BaseLiveTestCase):
         page.drop_file(drop_area, temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)

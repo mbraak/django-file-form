@@ -228,7 +228,7 @@ class RenderUploadFile {
 
       if (size != null) {
         const fileSizeInfo = document.createElement("span");
-        this.setTextContent(fileSizeInfo, formatBytes(size, 2));
+        this.setTextContent(fileSizeInfo, formatBytes(size));
         fileSizeInfo.className = "dff-filesize";
 
         el.append(fileSizeInfo);
@@ -388,7 +388,7 @@ class RenderUploadFile {
 
   private formatTooLarge(maxSize: number): string {
     return this.getTranslation("File is too large").replace("{size}", () =>
-      formatBytes(maxSize, 2)
+      formatBytes(maxSize)
     );
   }
 
