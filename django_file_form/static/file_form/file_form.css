@@ -73,6 +73,6 @@
 }
 .dff-uploader .dff-error {
   margin-left: 8px;
-  color: red;
-  color: light-dark(red, #ff8a80);
+  color: #b00020;
+  color: light-dark(#b00020, #ff8a80);
 }

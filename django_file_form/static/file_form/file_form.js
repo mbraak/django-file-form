@@ -174,20 +174,19 @@
     };
   }
 
-  const formatBytes = (bytes, decimals) => {
-    if (bytes === 0) {
-      return "0 Bytes";
-    }
+  // The same format as Django uses for file sizes in English
+  const formatBytes = bytes => {
     const k = 1024;
-    const dm = decimals;
-    const sizes = ["Bytes", "KB", "MB", "GB"];
+    if (bytes < k) {
+      return bytes === 1 ? "1 byte" : `${bytes.toString()} bytes`;
+    }
+    const sizes = ["KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    const n = Number.parseFloat((bytes / k ** i).toFixed(dm));
-    const size = sizes[i];
+    const size = sizes[i - 1];
     if (size == null) {
       return "";
     } else {
-      return `${n.toString()} ${size}`;
+      return `${(bytes / k ** i).toFixed(1)} ${size}`;
     }
   };
   const getInputNameWithPrefix = (fieldName, prefix) => prefix ? `${prefix}-${fieldName}` : fieldName;
@@ -363,7 +362,7 @@
         }
         if (size != null) {
           const fileSizeInfo = document.createElement("span");
-          this._setTextContent(fileSizeInfo, formatBytes(size, 2));
+          this._setTextContent(fileSizeInfo, formatBytes(size));
           fileSizeInfo.className = "dff-filesize";
           el.append(fileSizeInfo);
         }
@@ -471,7 +470,7 @@
       return this._input;
     }
     _formatTooLarge(maxSize) {
-      return this._getTranslation("File is too large").replace("{size}", () => formatBytes(maxSize, 2));
+      return this._getTranslation("File is too large").replace("{size}", () => formatBytes(maxSize));
     }
     _formatTranslation(key, filename) {
       // A replacer function, so that "$&" in the filename is not a pattern
