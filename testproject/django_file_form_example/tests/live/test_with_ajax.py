@@ -366,7 +366,7 @@ class LiveTestCase(BaseLiveTestCase):
         el = page.find_upload_element(extra_class="dff-upload-fail")
         self.assertEqual(
             el.find_element(By.CSS_SELECTOR, ".dff-error").text,
-            "File is too large. The maximum size is 10 Bytes.",
+            "File is too large. The maximum size is 10 bytes.",
         )
 
         page.upload_using_js(small_file)

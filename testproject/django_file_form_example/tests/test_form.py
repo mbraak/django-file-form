@@ -14,6 +14,7 @@ from django_file_form.fields import MultipleUploadedFileField, UploadedFileField
 from django_file_form.forms import FileFormMixin
 from django_file_form.models import TemporaryUploadedFile
 from django_file_form.uploaded_file import PlaceholderUploadedFile, UploadedTusFile
+from django_file_form.widgets import UploadWidget
 from django_file_form_example.models import Example, Example2, ExampleFile
 from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
 from django_file_form_example.tests.utils.test_utils import (
@@ -613,12 +614,38 @@ class MaxUploadSizeTests(TestCase):
         self.assertEqual(cm.exception.code, "file_too_large")
 
     def test_translated_message(self):
-        # cspell:ignore Bestand
+        # cspell:ignore Bestand groot maximale grootte
         with (
             override("nl"),
             self.assertRaisesMessage(ValidationError, "Bestand is te groot."),
         ):
             UploadedFileField().clean(SimpleUploadedFile("test.txt", b"abcd"))
+
+    def get_widget_message(self):
+        context = UploadWidget().get_context("file", None, {})
+        return json.loads(context["translations"])["File is too large"]
+
+    def test_widget_has_the_same_message(self):
+        self.assertEqual(self.get_widget_message(), self.message)
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=1536 * 1024)
+    def test_widget_has_the_same_translated_message(self):
+        with override("nl"):
+            message = self.get_widget_message()
+
+            with self.assertRaises(ValidationError) as cm:
+                UploadedFileField().clean(
+                    SimpleUploadedFile("test.txt", b"a" * (1536 * 1024 + 1))
+                )
+
+        self.assertEqual(
+            message, "Bestand is te groot. De maximale grootte is 1,5\xa0MB."
+        )
+        self.assertEqual(cm.exception.messages, [f"test.txt: {message}"])
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=None)
+    def test_widget_without_maximum(self):
+        self.assertIn("{size}", self.get_widget_message())
 
 
 def s3_upload(filename):
