@@ -2,20 +2,17 @@
 
 **development**
 
-- S3 uploads: show a validation error when an uploaded file isn't in the bucket anymore, for example because the form is submitted twice. Before, this was a server error.
-- `MultipleUploadedFileField`: show the errors of all files instead of only the first one.
-- `FileFormAdmin`: delete the temporary files after the related objects are saved, instead of in `save_model`. This makes it possible to save uploaded files as related objects in the `save_m2m` method of the form.
-- `FileFormAdmin`: don't include internal fields such as `form_id` in the history of an object.
+- Drop support for Python 3.10.
+- Add the `get_removed_files` method to `FileFormMixin`, which returns the existing files that the user removed. See [Model forms](model_forms.md). This adds a hidden `<field>-shown` input for each `MultipleUploadedFileField`.
+- Support dark mode, and improve the contrast of the error messages.
+- Translate the texts of the upload widget to the language of the user, instead of the default language of the project.
+- Show the name of an existing file without the directory; for example, `report.txt` instead of `documents/report.txt`.
+- Show file sizes in the same format as Django; for example, `8 bytes` instead of `8 Bytes`.
+- Show the maximum size when a file is larger than `FILE_FORM_MAX_UPLOAD_SIZE`. The form fields now also check this setting, for files that are posted without JavaScript.
+- `FileFormAdmin`: delete the temporary files after the related objects are saved, so you can save uploaded files in the `save_m2m` method of the form.
 - `FileFormAdmin`: fix saving a change list with `list_editable`.
-- Add the `get_removed_files` method to `FileFormMixin`. It returns the existing files that the user removed, without files that someone else added while the page was open. See "Model forms" in the documentation. This adds a hidden `<field>-shown` input for each `MultipleUploadedFileField`.
-- When a file is larger than `FILE_FORM_MAX_UPLOAD_SIZE`, show the maximum size instead of "Upload failed".
-- Show file sizes in the same format as Django; for example, `8 bytes` instead of `8 Bytes`, and `1.2 KB` instead of `1.17 KB`.
-- Make the color of the error messages darker, so there is enough contrast with a light background.
-- Translate the texts of the upload widget to the language of the user. Before, they were always in the default language of the project.
-- `UploadedFileField` and `MultipleUploadedFileField` check `FILE_FORM_MAX_UPLOAD_SIZE`. Before, a larger file was accepted when it was posted without JavaScript.
-- Don't show a failed upload as an uploaded file when the form is rendered again with validation errors.
-- Support dark mode: the border, the progress bar and the error messages have darker or lighter colors when the page has a dark `color-scheme`, for example in the Django admin.
-- Show the name of an existing file without the directory; for example, `report.txt` instead of `documents/report.txt`. The `name` of the upload object and the `fileName` in the JavaScript events and the `onClick` callback still include the directory.
+- `MultipleUploadedFileField`: fix saving a form when an existing file is empty or missing from the storage.
+- S3 uploads: fix uploading an empty file, and show a validation error when an uploaded file isn't in the bucket anymore.
 
 **5.2.1 (December 23 2026)**
 

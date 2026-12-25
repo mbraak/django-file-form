@@ -626,7 +626,16 @@ class ViewTests(TestCase):
         self.assertFalse(response.has_header("Location"))
 
     def test_post_with_invalid_upload_length(self):
-        for upload_length in ["", "abc", "-1", "1.5", " 3", "+3", "\u00b2"]:
+        for upload_length in [
+            "",
+            "abc",
+            "-1",
+            "1.5",
+            " 3",
+            "+3",
+            "\u00b2",
+            "9" * 5000,
+        ]:
             with self.subTest(upload_length=upload_length):
                 response = Client().post(
                     "/upload/",
@@ -680,6 +689,41 @@ class ViewTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(TemporaryUploadedFile.objects.get().form_id, "a" * 40)
+
+    def test_post_with_metadata_that_cannot_be_saved(self):
+        for key, value, reason in [
+            ("fieldName", "a" * 256, "fieldName in Upload-Metadata is too long"),
+            ("filename", "a" * 256, "filename in Upload-Metadata is too long"),
+            ("fieldName", "a\0", "Invalid fieldName in Upload-Metadata"),
+            ("filename", "a\0", "Invalid filename in Upload-Metadata"),
+            ("formId", "a\0", "Invalid formId in Upload-Metadata"),
+        ]:
+            for upload_length in ["0", "6"]:
+                with self.subTest(reason=reason, upload_length=upload_length):
+                    metadata = {"formId": "form1", "filename": "test.txt", key: value}
+                    response = Client().post(
+                        "/upload/",
+                        HTTP_TUS_RESUMABLE="1.0.0",
+                        HTTP_UPLOAD_LENGTH=upload_length,
+                        HTTP_UPLOAD_METADATA=encode_metadata(**metadata),
+                    )
+
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.reason_phrase, reason)
+                    self.assertFalse(response.has_header("Location"))
+
+        self.assertFalse(TemporaryUploadedFile.objects.exists())
+
+    def test_post_metadata_max_length(self):
+        # The length is in characters, not in bytes
+        name = "\u00e9" * 255
+        self.do_post(
+            Client(), upload_length=0, metadata={"filename": name, "fieldName": name}
+        )
+
+        uploaded_file = TemporaryUploadedFile.objects.get()
+        self.assertEqual(uploaded_file.original_filename, name)
+        self.assertEqual(uploaded_file.field_name, name)
 
     def test_post_empty_file_without_form_id(self):
         # Previously this failed with a database error when creating the record
@@ -813,6 +857,7 @@ class ViewTests(TestCase):
 
         for upload_metadata in [
             f"{valid_metadata},fieldName abc",  # invalid base64 padding
+            f"{valid_metadata},fieldName !!YQ==!!",  # invalid base64 characters
             f"{valid_metadata},fieldName {invalid_utf8}",
         ]:
             with self.subTest(upload_metadata=upload_metadata):
@@ -831,7 +876,16 @@ class ViewTests(TestCase):
         client = Client()
         resource_id = self.do_post(client, upload_length=3)
 
-        for upload_offset in ["", "abc", "-1", "1.5", " 0", "+0", "\u00b2"]:
+        for upload_offset in [
+            "",
+            "abc",
+            "-1",
+            "1.5",
+            " 0",
+            "+0",
+            "\u00b2",
+            "9" * 5000,
+        ]:
             with self.subTest(upload_offset=upload_offset):
                 response = self.do_patch(
                     client,

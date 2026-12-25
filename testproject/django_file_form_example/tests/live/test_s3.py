@@ -109,6 +109,27 @@ class S3TestCase(BaseLiveTestCase):
         example = Example.objects.get(title="abc")
         self.assertEqual(read_file(example.input_file), b"content1")
 
+    def test_empty_file(self):
+        page = self.page
+        page.open("/s3single")
+
+        temp_file = page.create_temp_file("")
+
+        page.fill_title_field("abc")
+        page.upload_using_js(temp_file)
+        page.find_upload_success(temp_file)
+        page.assert_page_contains_text("0 bytes")
+
+        [file_in_bucket] = self.bucket.objects.all()
+        self.assertEqual(
+            file_in_bucket.key, f"temp_uploads/s3_example/{temp_file.base_name()}"
+        )
+        self.assertEqual(file_in_bucket.size, 0)
+
+        # The form field doesn't have allow_empty_file
+        page.submit()
+        page.assert_page_contains_text("The submitted file is empty.")
+
     def test_multiple_upload(self):
         page = self.page
         page.open("/s3multiple")

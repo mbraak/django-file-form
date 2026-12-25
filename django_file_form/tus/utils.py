@@ -1,5 +1,4 @@
 import base64
-import binascii
 import hashlib
 import os
 import time
@@ -157,7 +156,8 @@ def checksum_matches(upload_checksum: str, chunk: bytes) -> bool:
 
     try:
         digest = base64.b64decode(encoded_digest, validate=True)
-    except binascii.Error as e:
+    except ValueError as e:
+        # binascii.Error, or a plain ValueError for non-ascii characters
         raise InvalidChecksumHeader("Invalid checksum") from e
 
     if len(digest) != chunk_hash.digest_size:

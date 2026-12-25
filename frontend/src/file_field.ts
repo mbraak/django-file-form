@@ -85,6 +85,9 @@ class FileField {
   uploads: BaseUpload[];
   uploadUrl: string;
 
+  // Uploads that are being removed. The result is false if it failed.
+  private removals: Map<BaseUpload, Promise<boolean>>;
+
   constructor({
     callbacks,
     chunkSize,
@@ -118,6 +121,7 @@ class FileField {
     this.uploadUrl = uploadUrl;
     this.acceptedFileTypes = new AcceptedFileTypes(input.accept);
 
+    this.removals = new Map();
     this.uploads = [];
     this.nextUploadIndex = 0;
 
@@ -141,6 +145,17 @@ class FileField {
 
     input.addEventListener("change", this.onChange);
     filesContainer.addEventListener("click", this.handleClick);
+  }
+
+  async abortUpload(upload: BaseUpload): Promise<void> {
+    this.renderer.disableCancel(upload.uploadIndex);
+
+    try {
+      await upload.abort();
+    } catch {
+      // The upload is stopped, but the server couldn't remove it. For example, because
+      // the upload was just completed. The user doesn't want the file, so continue.
+    }
   }
 
   addInitialFiles(initialFiles: InitialFile[]): void {
@@ -231,10 +246,14 @@ class FileField {
   }
 
   async handleCancel(upload: BaseUpload, moveFocus = false): Promise<void> {
-    this.renderer.disableCancel(upload.uploadIndex);
-    await upload.abort();
-    this.removeUploadFromList(upload, moveFocus);
-    this.renderer.announce("{filename} removed", upload.displayName);
+    await this.removeOnce(upload, async () => {
+      await this.abortUpload(upload);
+      this.removeUploadFromList(upload, moveFocus);
+      this.updatePlaceholderInput();
+      this.renderer.announce("{filename} removed", upload.displayName);
+
+      return true;
+    });
   }
 
   handleClick = (e: Event): void => {
@@ -372,36 +391,44 @@ class FileField {
     this.renderer.clearInput();
   };
 
+  // Returns false if the file couldn't be deleted from the server; then it's still in
+  // the list.
   // moveFocus: whether the user removed the file, with the delete or cancel
   // button, and the focus should not be lost
-  async removeExistingUpload(
+  removeExistingUpload(
     upload: BaseUpload,
     moveFocus = false
-  ): Promise<void> {
-    const element = this.renderer.findFileDiv(upload.uploadIndex);
+  ): Promise<boolean> {
+    return this.removeOnce(upload, async () => {
+      const element = this.renderer.findFileDiv(upload.uploadIndex);
 
-    if (element) {
-      this.emitEvent("removeUpload", element, upload);
-    }
-
-    if (upload.status === "uploading") {
-      this.renderer.disableCancel(upload.uploadIndex);
-      await upload.abort();
-    } else if (upload.status === "done") {
-      this.renderer.disableDelete(upload.uploadIndex);
-
-      try {
-        await upload.delete();
-      } catch {
-        this.renderer.setDeleteFailed(upload.uploadIndex, moveFocus);
-        this.renderer.announce("Delete failed: {filename}", upload.displayName);
-        return;
+      if (element) {
+        this.emitEvent("removeUpload", element, upload);
       }
-    }
 
-    this.removeUploadFromList(upload, moveFocus);
-    this.updatePlaceholderInput();
-    this.renderer.announce("{filename} removed", upload.displayName);
+      if (upload.status === "uploading") {
+        await this.abortUpload(upload);
+      } else if (upload.status === "done") {
+        this.renderer.disableDelete(upload.uploadIndex);
+
+        try {
+          await upload.delete();
+        } catch {
+          this.renderer.setDeleteFailed(upload.uploadIndex, moveFocus);
+          this.renderer.announce(
+            "Delete failed: {filename}",
+            upload.displayName
+          );
+          return false;
+        }
+      }
+
+      this.removeUploadFromList(upload, moveFocus);
+      this.updatePlaceholderInput();
+      this.renderer.announce("{filename} removed", upload.displayName);
+
+      return true;
+    });
   }
 
   removeUploadFromList(upload: BaseUpload, moveFocus = false): void {
@@ -470,7 +497,7 @@ class FileField {
 
     const { fieldName, formId, renderer, uploadUrl } = this;
     const fileName = file.name;
-    const existingUpload = this.findUploadByName(fileName);
+    let existingUpload = this.findUploadByName(fileName);
     const newUploadIndex = existingUpload
       ? existingUpload.uploadIndex
       : this.nextUploadIndex;
@@ -479,8 +506,14 @@ class FileField {
       this.nextUploadIndex += 1;
     }
 
-    if (existingUpload) {
-      await this.removeExistingUpload(existingUpload);
+    // Check again after removing an upload, because the same file can be selected
+    // again in the meantime
+    while (existingUpload) {
+      if (!(await this.removeExistingUpload(existingUpload))) {
+        return;
+      }
+
+      existingUpload = this.findUploadByName(fileName);
     }
 
     const upload = createUpload();
@@ -492,7 +525,10 @@ class FileField {
       this.handleProgress(upload, bytesUploaded, bytesTotal);
     };
     upload.onSuccess = () => {
-      this.handleSuccess(upload);
+      // Ignore an upload that is completed after the user has removed it
+      if (this.uploads.includes(upload)) {
+        this.handleSuccess(upload);
+      }
     };
     upload.start();
 
@@ -510,9 +546,17 @@ class FileField {
     if (!this.multiple) {
       // Remove the current file like the delete button does: abort an upload that
       // is still running, and delete an uploaded file from the server.
-      // Iterate over a copy, because removing an upload changes this.uploads.
-      for (const upload of this.uploads.slice()) {
-        await this.removeExistingUpload(upload);
+      // Another file can be selected in the meantime, so continue until there are no
+      // uploads left.
+      for (
+        let upload = this.uploads[0];
+        upload !== undefined;
+        upload = this.uploads[0]
+      ) {
+        // Keep the current file if it can't be deleted
+        if (!(await this.removeExistingUpload(upload))) {
+          return;
+        }
       }
 
       const file = files[0];
@@ -528,6 +572,25 @@ class FileField {
 
     this.checkDropHint();
   };
+
+  // Remove an upload, or wait for the result if it's already being removed
+  private removeOnce(
+    upload: BaseUpload,
+    remove: () => Promise<boolean>
+  ): Promise<boolean> {
+    const currentRemoval = this.removals.get(upload);
+
+    if (currentRemoval) {
+      return currentRemoval;
+    }
+
+    const removal = remove().finally(() => {
+      this.removals.delete(upload);
+    });
+    this.removals.set(upload, removal);
+
+    return removal;
+  }
 }
 
 export default FileField;

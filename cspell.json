@@ -5,6 +5,7 @@
     "ajaxuploader",
     "cancelable",
     "csrfmiddlewaretoken",
+    "derandomize",
     "describedby",
     "formtools",
     "labelledby",
