@@ -569,6 +569,109 @@ describe("selecting files", () => {
   });
 });
 
+describe("overlapping actions", () => {
+  const uploadedFile: InitialFile = {
+    id: "id1",
+    name: "test1.txt",
+    size: 1024,
+    type: "tus",
+    url: ""
+  };
+
+  const getFilenames = (parent: Element) =>
+    [...parent.querySelectorAll(".dff-filename")].map(
+      element => element.textContent
+    );
+
+  test.each([
+    { multiple: false, newFilename: "test2.txt" },
+    { multiple: true, newFilename: "test1.txt" }
+  ])(
+    "keeps the current file when it can't be deleted and multiple is $multiple",
+    async ({ multiple, newFilename }) => {
+      const { fileField, input, parent } = createFileField({
+        initial: [uploadedFile],
+        multiple
+      });
+      const upload = getUpload(fileField);
+      vi.spyOn(upload, "delete").mockRejectedValue(new Error("Delete failed"));
+
+      selectFiles(input, [mockFile(newFilename)]);
+
+      await vi.waitFor(() => {
+        expect(query(parent, ".dff-error")).toHaveTextContent("Delete failed");
+      });
+
+      expect(fileField.uploads).toStrictEqual([upload]);
+      expect(getFilenames(parent)).toStrictEqual(["test1.txt"]);
+      expect(query(parent, ".dff-delete")).toBeEnabled();
+      expect(tusStart).not.toHaveBeenCalled();
+    }
+  );
+
+  test("uploads only the last file when multiple is false and files are selected quickly", async () => {
+    const { fileField, input, parent } = createFileField();
+
+    for (const filename of ["test1.txt", "test2.txt", "test3.txt"]) {
+      selectFiles(input, [mockFile(filename)]);
+    }
+
+    await vi.waitFor(() => {
+      expect(getFilenames(parent)).toStrictEqual(["test3.txt"]);
+    });
+
+    expect(fileField.uploads).toHaveLength(1);
+    // The first and second file; each of them is aborted once
+    expect(tusAbort).toHaveBeenCalledTimes(2);
+  });
+
+  test("uploads a file once when it's selected quickly several times", async () => {
+    const { fileField, input, parent } = createFileField({ multiple: true });
+
+    for (let i = 0; i < 3; i += 1) {
+      selectFiles(input, [mockFile("test1.txt")]);
+    }
+
+    await vi.waitFor(() => {
+      expect(tusStart).toHaveBeenCalledTimes(3);
+    });
+
+    expect(tusAbort).toHaveBeenCalledTimes(2);
+    expect(fileField.uploads).toHaveLength(1);
+    expect(getFilenames(parent)).toStrictEqual(["test1.txt"]);
+  });
+
+  test("waits for the delete request when a file with the same name is selected", async () => {
+    const { fileField, input, parent } = createFileField({
+      initial: [uploadedFile],
+      multiple: true
+    });
+    let finishDelete: (() => void) | undefined;
+    const deleteUpload = vi
+      .spyOn(getUpload(fileField), "delete")
+      .mockReturnValue(
+        new Promise(resolve => {
+          finishDelete = resolve;
+        })
+      );
+
+    query(parent, ".dff-delete").click();
+    selectFiles(input, [mockFile("test1.txt")]);
+
+    expect(tusStart).not.toHaveBeenCalled();
+
+    finishDelete?.();
+
+    await vi.waitFor(() => {
+      expect(tusStart).toHaveBeenCalledOnce();
+    });
+
+    expect(deleteUpload).toHaveBeenCalledOnce();
+    expect(getFilenames(parent)).toStrictEqual(["test1.txt"]);
+    expect(query(parent, ".dff-cancel")).toBeEnabled();
+  });
+});
+
 describe("handleProgress", () => {
   test("sets the width of the progress bar", () => {
     const { fileField } = createFileField();

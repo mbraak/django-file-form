@@ -78,7 +78,12 @@ interface ModelFile {
   isRemoving: boolean;
   name: string;
   status: "done" | "error" | "uploading";
+  // The selections that continue after this file is removed
+  waitingSelections: Selection[];
 }
+
+// The names of the selected files that aren't uploading yet
+type Selection = string[];
 
 // What the user expects to see
 class Model {
@@ -88,26 +93,17 @@ class Model {
 
   private readonly isS3: boolean;
   private readonly multiple: boolean;
-  // The names of the selected files that aren't uploading yet, because the file that
-  // they replace must be removed first
-  private selections: string[][] = [];
 
   constructor(initial: InitialFile[], multiple: boolean, isS3: boolean) {
     this.files = initial.map(({ name, type }) => ({
       hasDeleteRequest: type === "tus",
       isRemoving: false,
       name,
-      status: "done"
+      status: "done",
+      waitingSelections: []
     }));
     this.isS3 = isS3;
     this.multiple = multiple;
-  }
-
-  public canSelect(names: string[]): boolean {
-    return this.multiple
-      ? names.every(name => !this.isBusy(name))
-      : this.selections.length === 0 &&
-          this.files.every(file => !file.isRemoving);
   }
 
   public finish(file: ModelFile): void {
@@ -116,75 +112,65 @@ class Model {
     this.finishedCount += 1;
   }
 
-  // Is the file being removed or waiting to be replaced?
-  public isBusy(name: string): boolean {
-    return (
-      this.selections.some(selection => selection.includes(name)) ||
-      this.files.some(file => file.name === name && file.isRemoving)
-    );
-  }
+  // The file can't be deleted, so it isn't replaced either
+  public keep(file: ModelFile): void {
+    const selections = file.waitingSelections;
+    file.isRemoving = false;
+    file.waitingSelections = [];
 
-  public isReplacing(file: ModelFile): boolean {
-    return this.selections.some(
-      ([name]) => !this.multiple || name === file.name
-    );
+    for (const selection of selections) {
+      selection.shift();
+      this.select(selection);
+    }
   }
 
   public remove(file: ModelFile): void {
     this.files.splice(this.files.indexOf(file), 1);
     this.deletedCount += 1;
-    this.continueSelections();
+
+    for (const selection of file.waitingSelections) {
+      this.select(selection);
+    }
   }
 
-  public select(names: string[]): void {
-    this.selections.push([...names]);
-    this.continueSelections();
+  // Upload the files one by one. A file replaces the file with the same name, or the
+  // current file if the field isn't multiple.
+  public select(selection: Selection): void {
+    while (selection[0] !== undefined) {
+      const name = selection[0];
+      const fileToReplace = this.files.find(
+        file => !this.multiple || file.name === name
+      );
+
+      if (fileToReplace) {
+        this.startRemoving(fileToReplace);
+
+        if (fileToReplace.isRemoving) {
+          fileToReplace.waitingSelections.push(selection);
+          return;
+        }
+      } else {
+        this.files.push({
+          hasDeleteRequest: false,
+          isRemoving: false,
+          name,
+          status: "uploading",
+          waitingSelections: []
+        });
+        selection.shift();
+      }
+    }
   }
 
-  // Returns false if a request must be finished first
-  public startRemoving(file: ModelFile): boolean {
+  public startRemoving(file: ModelFile): void {
     if (
       file.status === "uploading" ||
       (file.status === "done" && file.hasDeleteRequest)
     ) {
       file.isRemoving = true;
-      return false;
+    } else {
+      this.remove(file);
     }
-
-    this.files.splice(this.files.indexOf(file), 1);
-    this.deletedCount += 1;
-    return true;
-  }
-
-  private continueSelection(names: string[]): void {
-    for (let name = names[0]; name !== undefined; name = names[0]) {
-      const newName = name;
-      const filesToReplace = this.files.filter(
-        file => !this.multiple || file.name === newName
-      );
-
-      for (const file of filesToReplace) {
-        if (file.isRemoving || !this.startRemoving(file)) {
-          return;
-        }
-      }
-
-      this.files.push({
-        hasDeleteRequest: false,
-        isRemoving: false,
-        name: newName,
-        status: "uploading"
-      });
-      names.shift();
-    }
-  }
-
-  private continueSelections(): void {
-    for (const names of this.selections) {
-      this.continueSelection(names);
-    }
-
-    this.selections = this.selections.filter(names => names.length > 0);
   }
 }
 
@@ -338,23 +324,23 @@ const respond = (
 
     // The user doesn't want the file, also if the server couldn't remove it
     model.remove(file);
-  } else if (response === "ok" || model.isReplacing(file)) {
+  } else if (response === "ok") {
     resolve();
     model.remove(file);
   } else {
     reject(new Error("Delete failed"));
-    file.isRemoving = false;
+    model.keep(file);
   }
 };
 
 const clickButton = (
   page: Page,
-  model: Model,
   file: ModelFile,
   selector: string
 ) => {
-  const elements = page.parent.querySelectorAll(".dff-file");
-  const element = elements[model.files.indexOf(file)];
+  const element = [...page.parent.querySelectorAll(".dff-file")].find(
+    ({ firstElementChild }) => firstElementChild?.textContent === file.name
+  );
   element?.querySelector<HTMLButtonElement>(selector)?.click();
 };
 
@@ -365,16 +351,19 @@ const runAction = (page: Page, model: Model, action: Action) => {
   }
 
   if (action.kind === "select") {
-    if (model.canSelect(action.names)) {
-      selectFiles(page, action.names);
-      model.select(action.names.slice(0, page.fileField.multiple ? 3 : 1));
-    }
+    // Several selections can continue at the same time. If more than one of them has
+    // several files, then the result depends on the order of the promise callbacks.
+    const isWaiting = model.files.some(f => f.waitingSelections.length > 0);
+    const names = isWaiting ? action.names.slice(0, 1) : action.names;
+
+    selectFiles(page, names);
+    model.select(page.fileField.multiple ? [...names] : names.slice(0, 1));
     return;
   }
 
   const status = action.kind === "delete" ? "done" : "uploading";
   const file = pick(
-    model.files.filter(f => f.status === status && !model.isBusy(f.name)),
+    model.files.filter(f => f.status === status && !f.isRemoving),
     action.fileNumber
   );
 
@@ -386,12 +375,12 @@ const runAction = (page: Page, model: Model, action: Action) => {
 
   switch (action.kind) {
     case "cancel":
-      clickButton(page, model, file, ".dff-cancel");
+      clickButton(page, file, ".dff-cancel");
       model.startRemoving(file);
       break;
 
     case "delete":
-      clickButton(page, model, file, ".dff-delete");
+      clickButton(page, file, ".dff-delete");
       model.startRemoving(file);
       break;
 
@@ -432,7 +421,7 @@ const actions: fc.Arbitrary<Action[]> = fc.array(
     fc.record({
       kind: fc.constant("select"),
       names: fc.uniqueArray(
-        fc.constantFrom("a.txt", "b.txt", "c.txt", "existing.txt", "uploaded.txt"),
+        fc.constantFrom("a.txt", "b.txt", "existing.txt", "uploaded.txt"),
         { maxLength: 3, minLength: 1 }
       )
     })
@@ -471,7 +460,7 @@ test(
           }
         }
       ),
-      { numRuns: 300 }
+      { numRuns: 1000 }
     );
   }
 );
