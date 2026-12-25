@@ -4,6 +4,7 @@ from typing import Any
 from django.core import validators
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
+from django.db.models.fields.files import FieldFile
 from django.forms import CharField, FileField, HiddenInput
 from django.forms.widgets import FILE_INPUT_CONTRADICTION, Widget
 from django.template.defaultfilters import filesizeformat
@@ -127,6 +128,12 @@ class MultipleUploadedFileField(UploadedFileField):
 
             # Show the errors of all files
             for f in data:
+                # Don't validate the existing files again, like FileField; for example,
+                # the file can be missing from the storage
+                if isinstance(f, FieldFile):
+                    files.append(f)
+                    continue
+
                 try:
                     files.append(super().to_python(f))
                 except ValidationError as error:

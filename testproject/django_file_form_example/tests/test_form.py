@@ -197,6 +197,27 @@ class GetRemovedFilesTests(TestCase):
 
         self.assertEqual(self.get_removed(form), [self.two])
 
+    def test_kept_file_missing_from_storage(self):
+        page = self.open_page()
+        self.one.input_file.storage.delete(self.one.input_file.name)
+
+        form = self.submit(page, keep=[self.one])
+
+        self.assertEqual(
+            [f.instance for f in form.cleaned_data["attachments"]], [self.one]
+        )
+        self.assertEqual(self.get_removed(form), [self.two])
+
+    def test_kept_empty_file(self):
+        self.one.input_file.save("empty.txt", ContentFile(b""))
+        self.addCleanup(self.one.input_file.storage.delete, str(self.one.input_file))
+
+        form = self.submit(self.open_page(), keep=[self.one])
+
+        self.assertEqual(
+            [f.instance for f in form.cleaned_data["attachments"]], [self.one]
+        )
+
     def test_new_files_and_placeholders(self):
         form_id = get_random_id()
         create_temporary_uploaded_file(form_id, "attachments", "new.txt", b"new")
