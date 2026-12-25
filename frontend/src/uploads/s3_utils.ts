@@ -138,8 +138,28 @@ export const createMultipartUpload = ({
     .then(getJsonData<MultipartUpload>);
 };
 
-export const getChunkSize = (file: File): number =>
-  Math.ceil(file.size / 10000);
+// S3 limits: a part is at least 5MB, except for the last one, and an upload has at
+// most 10,000 parts
+const MIN_CHUNK_SIZE = 5 * MB;
+const MAX_CHUNKS = 10_000;
+
+interface ChunkRange {
+  // Not included in the chunk, like the end parameter of Blob.slice
+  end: number;
+  start: number;
+}
+
+// The byte ranges of the parts in which a file is uploaded
+export const getChunkRanges = (fileSize: number): ChunkRange[] => {
+  const chunkSize = Math.max(MIN_CHUNK_SIZE, Math.ceil(fileSize / MAX_CHUNKS));
+  const ranges: ChunkRange[] = [];
+
+  for (let start = 0; start < fileSize; start += chunkSize) {
+    ranges.push({ end: Math.min(fileSize, start + chunkSize), start });
+  }
+
+  return ranges;
+};
 
 interface PrepareUploadPartParameters {
   csrfToken: string;

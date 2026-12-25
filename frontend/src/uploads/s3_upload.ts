@@ -9,10 +9,9 @@ import {
   abortMultipartUpload,
   completeMultipartUpload,
   createMultipartUpload,
-  getChunkSize,
+  getChunkRanges,
   isRetryableRequestError,
   isRetryableStatus,
-  MB,
   type MultipartUpload,
   type Part,
   prepareUploadPart,
@@ -93,13 +92,16 @@ class S3Upload extends BaseUpload {
     // the upload was already created, and if the createMultipartUpload request is still in flight,
     // aborting it immediately after it finishes.
     this.createdPromise = Promise.reject(new Error("Upload not created"));
-    this.chunks = [];
+    this.chunks = getChunkRanges(file.size).map(({ end, start }, index) => ({
+      blob: file.slice(start, end),
+      done: false,
+      partNumber: index + 1,
+      uploaded: 0
+    }));
     this.uploading = [];
     this.onError = undefined;
     this.onProgress = undefined;
     this.onSuccess = undefined;
-
-    this.initChunks();
 
     this.createdPromise.catch(() => ({})); // silence uncaught rejection warning
   }
@@ -230,26 +232,6 @@ class S3Upload extends BaseUpload {
     } else {
       throw error;
     }
-  }
-
-  private initChunks(): void {
-    const chunks: Chunk[] = [];
-    const desiredChunkSize = getChunkSize(this.file);
-    // at least 5MB per request, at most 10k requests
-    const minChunkSize = Math.max(5 * MB, Math.ceil(this.file.size / 10000));
-    const chunkSize = Math.max(desiredChunkSize, minChunkSize);
-
-    for (let i = 0; i < this.file.size; i += chunkSize) {
-      const end = Math.min(this.file.size, i + chunkSize);
-      chunks.push({
-        blob: this.file.slice(i, end),
-        done: false,
-        partNumber: chunks.length + 1,
-        uploaded: 0
-      });
-    }
-
-    this.chunks = chunks;
   }
 
   private onPartComplete(

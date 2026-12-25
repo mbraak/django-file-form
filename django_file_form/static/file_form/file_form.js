@@ -691,7 +691,23 @@
       method: "post"
     }).then(getJsonData);
   };
-  const getChunkSize = file => Math.ceil(file.size / 10000);
+
+  // S3 limits: a part is at least 5MB, except for the last one, and an upload has at
+  // most 10,000 parts
+  const MIN_CHUNK_SIZE = 5 * MB;
+  const MAX_CHUNKS = 10_000;
+  // The byte ranges of the parts in which a file is uploaded
+  const getChunkRanges = fileSize => {
+    const chunkSize = Math.max(MIN_CHUNK_SIZE, Math.ceil(fileSize / MAX_CHUNKS));
+    const ranges = [];
+    for (let start = 0; start < fileSize; start += chunkSize) {
+      ranges.push({
+        _end: Math.min(fileSize, start + chunkSize),
+        _start: start
+      });
+    }
+    return ranges;
+  };
   const prepareUploadPart = ({
     _csrfToken: csrfToken,
     _endpoint: endpoint,
@@ -775,12 +791,19 @@
       // the upload was already created, and if the createMultipartUpload request is still in flight,
       // aborting it immediately after it finishes.
       this._createdPromise = Promise.reject(new Error("Upload not created"));
-      this._chunks = [];
+      this._chunks = getChunkRanges(file.size).map(({
+        _end: end,
+        _start: start
+      }, index) => ({
+        _blob: file.slice(start, end),
+        _done: false,
+        _partNumber: index + 1,
+        _uploaded: 0
+      }));
       this._uploading = [];
       this._onError = undefined;
       this._onProgress = undefined;
       this._onSuccess = undefined;
-      this._initChunks();
       this._createdPromise.catch(() => ({})); // silence uncaught rejection warning
     }
     async abort() {
@@ -883,23 +906,6 @@
       } else {
         throw error;
       }
-    }
-    _initChunks() {
-      const chunks = [];
-      const desiredChunkSize = getChunkSize(this._file);
-      // at least 5MB per request, at most 10k requests
-      const minChunkSize = Math.max(5 * MB, Math.ceil(this._file.size / 10000));
-      const chunkSize = Math.max(desiredChunkSize, minChunkSize);
-      for (let i = 0; i < this._file.size; i += chunkSize) {
-        const end = Math.min(this._file.size, i + chunkSize);
-        chunks.push({
-          _blob: this._file.slice(i, end),
-          _done: false,
-          _partNumber: chunks.length + 1,
-          _uploaded: 0
-        });
-      }
-      this._chunks = chunks;
     }
     _onPartComplete(upload, chunk, etag) {
       chunk._done = true;

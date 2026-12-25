@@ -58,6 +58,7 @@
     "eslint-plugin-perfectionist": "^5.1.0",
     "eslint-plugin-testing-library": "^7.16.2",
     "eslint-plugin-unicorn": "^81",
+    "fast-check": "^5.0.1",
     "jsdom": "^31",
     "msw": "^3",
     "rollup": "^4.54.0",

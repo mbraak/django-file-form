@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import {
@@ -14,7 +15,7 @@ import {
   abortMultipartUpload,
   completeMultipartUpload,
   createMultipartUpload,
-  getChunkSize,
+  getChunkRanges,
   isRetryableRequestError,
   isRetryableStatus,
   MB,
@@ -362,17 +363,80 @@ describe("isRetryableRequestError", () => {
   });
 });
 
-describe("getChunkSize", () => {
-  test.each([
-    { expected: 0, size: 0 },
-    { expected: 1, size: 1 },
-    { expected: 1, size: 10_000 },
-    { expected: 2, size: 10_001 },
-    { expected: Math.ceil((100 * MB) / 10_000), size: 100 * MB }
-  ])("returns $expected for a file of $size bytes", ({ expected, size }) => {
-    const file = new File([new Uint8Array(size)], "file.bin");
+describe("getChunkRanges", () => {
+  // The maximum size of an S3 object is 50 TB
+  const MAX_FILE_SIZE = 50 * 1024 ** 4;
+  // Up to this size, the chunks have the minimum size
+  const MAX_SIZE_WITH_MIN_CHUNKS = 10_000 * 5 * MB;
 
-    expect(getChunkSize(file)).toBe(expected);
+  // Small files, all sizes, and sizes around a multiple of the minimum chunk size
+  const fileSizes = fc.oneof(
+    fc.integer({ max: 20 * MB, min: 1 }),
+    fc.integer({ max: MAX_FILE_SIZE, min: 1 }),
+    fc
+      .tuple(
+        fc.integer({ max: 10_001, min: 1 }),
+        fc.integer({ max: 1, min: -1 })
+      )
+      .map(([chunks, difference]) => chunks * 5 * MB + difference)
+  );
+
+  test.each([
+    { expected: [], size: 0 },
+    { expected: [{ end: 1, start: 0 }], size: 1 },
+    { expected: [{ end: 5 * MB, start: 0 }], size: 5 * MB },
+    {
+      expected: [
+        { end: 5 * MB, start: 0 },
+        { end: 5 * MB + 1, start: 5 * MB }
+      ],
+      size: 5 * MB + 1
+    }
+  ])("returns the ranges for a file of $size bytes", ({ expected, size }) => {
+    expect(getChunkRanges(size)).toStrictEqual(expected);
+  });
+
+  test.each([
+    { chunks: 10_000, size: MAX_SIZE_WITH_MIN_CHUNKS },
+    { chunks: 10_000, size: MAX_FILE_SIZE }
+  ])("returns $chunks chunks for a file of $size bytes", ({ chunks, size }) => {
+    expect(getChunkRanges(size)).toHaveLength(chunks);
+  });
+
+  test("covers the file without gaps or overlaps", async () => {
+    await fc.assert(
+      fc.property(fileSizes, size => {
+        const ranges = getChunkRanges(size);
+        const starts = ranges.map(({ start }) => start);
+        const ends = ranges.map(({ end }) => end);
+
+        // Each chunk starts at the end of the previous one
+        expect([...starts, size]).toStrictEqual([0, ...ends]);
+      })
+    );
+  });
+
+  test("respects the limits of S3", async () => {
+    await fc.assert(
+      fc.property(fileSizes, size => {
+        const chunkSizes = getChunkRanges(size).map(
+          ({ end, start }) => end - start
+        );
+        const lastSize = chunkSizes.pop() ?? 0;
+
+        // The last chunk is already removed
+        expect(chunkSizes.length).toBeLessThan(10_000);
+        expect(lastSize).toBeGreaterThan(0);
+
+        // The other chunks have the same size
+        expect(new Set(chunkSizes).size).toBeLessThanOrEqual(1);
+
+        for (const chunkSize of chunkSizes.slice(0, 1)) {
+          expect(chunkSize).toBeGreaterThanOrEqual(5 * MB);
+          expect(lastSize).toBeLessThanOrEqual(chunkSize);
+        }
+      })
+    );
   });
 });
 
