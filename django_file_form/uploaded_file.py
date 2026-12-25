@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
@@ -11,19 +11,15 @@ from django.db.models.fields.files import FieldFile
 # Upload data that is exchanged with the frontend as JSON in the '<field>-uploads'
 # input. Keep these in sync with the InitialFile types in
 # frontend/src/uploads/base_upload.ts.
-# Optional keys are in a subclass with total=False, because NotRequired needs Python 3.11.
 
 
-class _InitialExistingFileRequired(TypedDict):
+class InitialExistingFile(TypedDict):
     # The name in the storage; identifies the file
     name: str
     size: int
     type: Literal["existing"]
-
-
-class InitialExistingFile(_InitialExistingFileRequired, total=False):
     # The name that is shown to the user. Older versions of the frontend don't send it.
-    display_name: str
+    display_name: NotRequired[str]
 
 
 class InitialPlaceholderFile(TypedDict):
@@ -33,27 +29,21 @@ class InitialPlaceholderFile(TypedDict):
     type: Literal["placeholder"]
 
 
-class _InitialS3FileRequired(TypedDict):
+class InitialS3File(TypedDict):
     id: str
     name: str
     size: int
     type: Literal["s3"]
+    original_name: NotRequired[str]
 
 
-class InitialS3File(_InitialS3FileRequired, total=False):
-    original_name: str
-
-
-class _InitialTusFileRequired(TypedDict):
+class InitialTusFile(TypedDict):
     id: str
     name: str
     size: int
     type: Literal["tus"]
-
-
-class InitialTusFile(_InitialTusFileRequired, total=False):
     # Sent by the frontend (always empty); not included in the initial data from the server
-    url: str
+    url: NotRequired[str]
 
 
 InitialFile = (

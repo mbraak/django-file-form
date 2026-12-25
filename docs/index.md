@@ -15,7 +15,7 @@ Features:
 
 The project is hosted on [GitHub](https://github.com/mbraak/django-file-form).
 
-Works with Django 5.2, 6.0 and 6.1 Also with Python 3.10 - 3.14
+Works with Django 5.2, 6.0 and 6.1 Also with Python 3.11 - 3.14
 
 Older versions:
 
