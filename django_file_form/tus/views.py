@@ -31,6 +31,13 @@ logger = logging.getLogger(__name__)
 # Seconds a delete request waits for a lock held by a patch request
 DELETE_LOCK_WAIT = 5
 
+# Maximum lengths of the Upload-Metadata values that are saved in a TemporaryUploadedFile
+METADATA_MAX_LENGTHS = {
+    "fieldName": TemporaryUploadedFile._meta.get_field("field_name").max_length,
+    "filename": TemporaryUploadedFile._meta.get_field("original_filename").max_length,
+    "formId": TemporaryUploadedFile._meta.get_field("form_id").max_length,
+}
+
 
 def check_tus_resumable(request: HttpRequest) -> HttpResponse | None:
     """
@@ -87,6 +94,23 @@ def parse_upload_metadata(upload_metadata: str) -> UploadMetadata:
     return metadata
 
 
+def get_metadata_error(metadata: UploadMetadata) -> str | None:
+    """
+    Return an error message if a value can't be saved in a TemporaryUploadedFile
+    """
+    for key, max_length in METADATA_MAX_LENGTHS.items():
+        value = metadata.get(key, "")
+
+        if max_length is not None and len(value) > max_length:
+            return f"{key} in Upload-Metadata is too long"
+
+        # PostgreSQL can't save a NUL character
+        if "\0" in value:
+            return f"Invalid {key} in Upload-Metadata"
+
+    return None
+
+
 def parse_non_negative_int(value: str) -> int | None:
     """
     Parse the value of an Upload-Length or Upload-Offset header. Returns None if it
@@ -140,20 +164,20 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Missing formId in Upload-Metadata"
         return response
 
-    # Check the length now, instead of failing when the record is created after the
-    # whole file has been uploaded
-    form_id_max_length = TemporaryUploadedFile._meta.get_field("form_id").max_length
-    if form_id_max_length is not None and len(metadata["formId"]) > form_id_max_length:
-        logger.info("TUS post formId in Upload-Metadata is too long")
-        response.status_code = 400
-        response.reason_phrase = "formId in Upload-Metadata is too long"
-        return response
-
     # The filename is needed to create the uploaded file record
     if not metadata.get("filename"):
         logger.info("TUS post without filename in Upload-Metadata")
         response.status_code = 400
         response.reason_phrase = "Missing filename in Upload-Metadata"
+        return response
+
+    # Check the values now, instead of failing when the record is created after the
+    # whole file has been uploaded
+    metadata_error = get_metadata_error(metadata)
+    if metadata_error:
+        logger.info(f"TUS post {metadata_error}")
+        response.status_code = 400
+        response.reason_phrase = metadata_error
         return response
 
     max_upload_size = conf.get_max_upload_size()

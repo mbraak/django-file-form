@@ -183,7 +183,7 @@ class FileFormMixin(_FormBase):
     def _get_shown_names(self, field_name: str) -> list[Any]:
         try:
             names = json.loads(self.cleaned_data.get(f"{field_name}-shown") or "[]")
-        except ValueError:
+        except (RecursionError, ValueError):
             return []
 
         return names if isinstance(names, list) else []

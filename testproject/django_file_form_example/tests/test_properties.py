@@ -160,6 +160,7 @@ class S3RequestTests(SimpleTestCase):
         .map(json.dumps)
         .map(str.encode)
     )
+    @example(b"[" * 100_000)
     def test_parse_any_create_upload_request(self, body):
         result = self.parse(parse_create_upload_request, body)
 
@@ -176,6 +177,7 @@ class S3RequestTests(SimpleTestCase):
         .map(json.dumps)
         .map(str.encode)
     )
+    @example(b"[" * 100_000)
     def test_parse_any_complete_upload_request(self, body):
         result = self.parse(parse_complete_upload_request, body)
 

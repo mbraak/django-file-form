@@ -84,7 +84,8 @@ def not_found_if_no_such_upload(view: View[P]) -> View[P]:
 def get_json_object(request: HttpRequest) -> dict[str, Any]:
     try:
         data = json.loads(request.body)
-    except ValueError as e:
+    except (RecursionError, ValueError) as e:
+        # RecursionError: the json is nested too deeply
         raise InvalidRequest("Invalid json") from e
 
     if not isinstance(data, dict):
