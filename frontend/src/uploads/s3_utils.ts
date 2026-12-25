@@ -151,6 +151,11 @@ interface ChunkRange {
 
 // The byte ranges of the parts in which a file is uploaded
 export const getChunkRanges = (fileSize: number): ChunkRange[] => {
+  // S3 needs at least one part, so an empty file is uploaded as one empty part
+  if (fileSize === 0) {
+    return [{ end: 0, start: 0 }];
+  }
+
   const chunkSize = Math.max(MIN_CHUNK_SIZE, Math.ceil(fileSize / MAX_CHUNKS));
   const ranges: ChunkRange[] = [];
 

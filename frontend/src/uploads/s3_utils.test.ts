@@ -371,7 +371,7 @@ describe("getChunkRanges", () => {
 
   // Small files, all sizes, and sizes around a multiple of the minimum chunk size
   const fileSizes = fc.oneof(
-    fc.integer({ max: 20 * MB, min: 1 }),
+    fc.integer({ max: 20 * MB, min: 0 }),
     fc.integer({ max: MAX_FILE_SIZE, min: 1 }),
     fc
       .tuple(
@@ -382,7 +382,7 @@ describe("getChunkRanges", () => {
   );
 
   test.each([
-    { expected: [], size: 0 },
+    { expected: [{ end: 0, start: 0 }], size: 0 },
     { expected: [{ end: 1, start: 0 }], size: 1 },
     { expected: [{ end: 5 * MB, start: 0 }], size: 5 * MB },
     {
@@ -422,11 +422,12 @@ describe("getChunkRanges", () => {
         const chunkSizes = getChunkRanges(size).map(
           ({ end, start }) => end - start
         );
-        const lastSize = chunkSizes.pop() ?? 0;
+        const lastSize = chunkSizes.pop();
 
         // The last chunk is already removed
         expect(chunkSizes.length).toBeLessThan(10_000);
-        expect(lastSize).toBeGreaterThan(0);
+        // Only an empty file has an empty chunk
+        expect(lastSize).toBeGreaterThanOrEqual(Math.min(size, 1));
 
         // The other chunks have the same size
         expect(new Set(chunkSizes).size).toBeLessThanOrEqual(1);

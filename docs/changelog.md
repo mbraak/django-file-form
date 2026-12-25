@@ -2,6 +2,7 @@
 
 **development**
 
+- S3 uploads: fix uploading an empty file. The form field still refuses it, unless it has `allow_empty_file=True`.
 - Show a validation error when the hidden `<field>-uploads` input has invalid data. Before, this was a server error.
 - S3 uploads: show a validation error when an uploaded file isn't in the bucket anymore, for example because the form is submitted twice. Before, this was a server error.
 - `MultipleUploadedFileField`: show the errors of all files instead of only the first one.

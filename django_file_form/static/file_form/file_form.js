@@ -698,6 +698,13 @@
   const MAX_CHUNKS = 10_000;
   // The byte ranges of the parts in which a file is uploaded
   const getChunkRanges = fileSize => {
+    // S3 needs at least one part, so an empty file is uploaded as one empty part
+    if (fileSize === 0) {
+      return [{
+        _end: 0,
+        _start: 0
+      }];
+    }
     const chunkSize = Math.max(MIN_CHUNK_SIZE, Math.ceil(fileSize / MAX_CHUNKS));
     const ranges = [];
     for (let start = 0; start < fileSize; start += chunkSize) {
