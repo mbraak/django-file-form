@@ -15,7 +15,7 @@ from .uploaded_file import MissingS3UploadedFile, UploadedTusFile
 from .util import get_list
 from .widgets import UploadMultipleWidget, UploadWidget
 from .widgets.base_upload_widget import BaseUploadWidget
-from .widgets.form_data import parse_placeholder_and_s3_upload
+from .widgets.form_data import parse_placeholder_and_s3_upload, parse_uploads
 
 
 class UploadedFileField(FileField):
@@ -159,6 +159,22 @@ class UploadsField(CharField):
     """The hidden '<field>-uploads' input, with the uploads of a field as JSON"""
 
     widget = HiddenInput
+    default_error_messages = {
+        # This message is translated by Django
+        "invalid": _("Enter a valid JSON."),
+    }
+
+    def validate(self, value: Any) -> None:
+        """
+        Without this error, invalid data would be the same as no uploads, and then
+        saving the form removes the existing files.
+        """
+        super().validate(value)
+
+        try:
+            parse_uploads(value)
+        except ValueError as e:
+            raise ValidationError(self.error_messages["invalid"], code="invalid") from e
 
     def bound_data(self, data: Any, initial: Any) -> Any:
         """
@@ -170,7 +186,11 @@ class UploadsField(CharField):
         if not value:
             return value
 
-        uploads = json.loads(value)
+        try:
+            uploads = parse_uploads(value)
+        except ValueError:
+            return initial
+
         available_uploads = [
             upload
             for upload in uploads

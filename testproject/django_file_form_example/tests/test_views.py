@@ -626,7 +626,16 @@ class ViewTests(TestCase):
         self.assertFalse(response.has_header("Location"))
 
     def test_post_with_invalid_upload_length(self):
-        for upload_length in ["", "abc", "-1", "1.5", " 3", "+3", "\u00b2"]:
+        for upload_length in [
+            "",
+            "abc",
+            "-1",
+            "1.5",
+            " 3",
+            "+3",
+            "\u00b2",
+            "9" * 5000,
+        ]:
             with self.subTest(upload_length=upload_length):
                 response = Client().post(
                     "/upload/",
@@ -813,6 +822,7 @@ class ViewTests(TestCase):
 
         for upload_metadata in [
             f"{valid_metadata},fieldName abc",  # invalid base64 padding
+            f"{valid_metadata},fieldName !!YQ==!!",  # invalid base64 characters
             f"{valid_metadata},fieldName {invalid_utf8}",
         ]:
             with self.subTest(upload_metadata=upload_metadata):
@@ -831,7 +841,16 @@ class ViewTests(TestCase):
         client = Client()
         resource_id = self.do_post(client, upload_length=3)
 
-        for upload_offset in ["", "abc", "-1", "1.5", " 0", "+0", "\u00b2"]:
+        for upload_offset in [
+            "",
+            "abc",
+            "-1",
+            "1.5",
+            " 0",
+            "+0",
+            "\u00b2",
+            "9" * 5000,
+        ]:
             with self.subTest(upload_offset=upload_offset):
                 response = self.do_patch(
                     client,

@@ -82,9 +82,25 @@ def parse_upload_metadata(upload_metadata: str) -> UploadMetadata:
             # The value is optional, e.g. "is_confidential"
             key, _, value = kv.partition(" ")
             # binascii.Error and UnicodeDecodeError are subclasses of ValueError
-            metadata[key] = base64.b64decode(value).decode("utf-8")
+            metadata[key] = base64.b64decode(value, validate=True).decode("utf-8")
 
     return metadata
+
+
+def parse_non_negative_int(value: str) -> int | None:
+    """
+    Parse the value of an Upload-Length or Upload-Offset header. Returns None if it
+    isn't a non-negative integer.
+    """
+    # int also accepts values such as "+3", " 3" and "1_000"
+    if not value.isascii() or not value.isdigit():
+        return None
+
+    try:
+        return int(value)
+    except ValueError:
+        # Python limits the number of digits; see sys.set_int_max_str_digits
+        return None
 
 
 @require_http_methods(["OPTIONS", "POST"])
@@ -107,14 +123,11 @@ def start_upload(request: HttpRequest) -> HttpResponse:
 
     logger.info(f"TUS post metadata={metadata}")
 
-    upload_length = request.META.get("HTTP_UPLOAD_LENGTH")
+    upload_length = request.META.get("HTTP_UPLOAD_LENGTH", "")
+    file_size = parse_non_negative_int(upload_length)
 
-    # The length must be a non-negative integer; deferring the length is not supported
-    if (
-        upload_length is None
-        or not upload_length.isascii()
-        or not upload_length.isdigit()
-    ):
+    # The length is required; deferring the length is not supported
+    if file_size is None:
         logger.info(f"TUS post invalid Upload-Length={upload_length}")
         response.status_code = 400
         response.reason_phrase = "Missing or invalid Upload-Length"
@@ -142,8 +155,6 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.status_code = 400
         response.reason_phrase = "Missing filename in Upload-Metadata"
         return response
-
-    file_size = int(upload_length)
 
     max_upload_size = conf.get_max_upload_size()
     if max_upload_size is not None and file_size > max_upload_size:
@@ -247,7 +258,9 @@ def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
     # Without an Upload-Offset header the offset is 0
     upload_offset = request.META.get("HTTP_UPLOAD_OFFSET", "0")
 
-    if not upload_offset.isascii() or not upload_offset.isdigit():
+    file_offset = parse_non_negative_int(upload_offset)
+
+    if file_offset is None:
         logger.info(
             f"TUS patch resource_id={resource_id} invalid Upload-Offset={upload_offset}"
         )
@@ -255,8 +268,6 @@ def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
         response.status_code = 400
         response.reason_phrase = "Invalid Upload-Offset"
         return response
-
-    file_offset = int(upload_offset)
 
     # Read the body before locking, so the lock isn't held while receiving the data
     chunk = request.body

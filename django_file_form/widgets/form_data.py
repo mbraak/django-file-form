@@ -43,6 +43,51 @@ def parse_placeholder_and_s3_upload(
         return None
 
 
+def is_valid_upload(upload: Any) -> bool:
+    """Check the keys that the server uses; see InitialFile"""
+    if not isinstance(upload, dict) or not isinstance(upload.get("name"), str):
+        return False
+
+    upload_type = upload.get("type")
+
+    if upload_type in ("existing", "tus"):
+        return True
+
+    size = upload.get("size")
+
+    if (
+        not isinstance(upload.get("id"), str)
+        or not isinstance(size, int)
+        # bool is a subclass of int
+        or isinstance(size, bool)
+    ):
+        return False
+
+    if upload_type == "s3":
+        return isinstance(upload.get("original_name"), str)
+    else:
+        return bool(upload_type == "placeholder")
+
+
+def parse_uploads(raw_data: str | None) -> list[InitialFile]:
+    """
+    Parse the value of a '<field>-uploads' input. Raises ValueError if it isn't what
+    the frontend sends.
+    """
+    if not raw_data:
+        return []
+
+    try:
+        uploads = json.loads(raw_data)
+    except RecursionError as e:
+        raise ValueError("The uploads are nested too deeply") from e
+
+    if not isinstance(uploads, list) or not all(map(is_valid_upload, uploads)):
+        raise ValueError("Invalid uploads")
+
+    return uploads
+
+
 class FormData:
     def __init__(self, form_data: Mapping[str, Any], prefixed_field_name: str):
         self.form_data = form_data
@@ -74,11 +119,11 @@ class FormData:
     def _uploads_field(self) -> list[InitialFile]:
         raw_data = self.form_data.get(self.prefixed_field_name + "-uploads")
 
-        if not raw_data:
+        try:
+            return parse_uploads(raw_data)
+        except ValueError:
+            # UploadsField gives the validation error
             return []
-
-        uploads: list[InitialFile] = json.loads(raw_data)
-        return uploads
 
     @cached_property
     def _metadata(self) -> dict[str, Any]:

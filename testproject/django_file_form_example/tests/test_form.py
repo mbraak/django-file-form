@@ -1,5 +1,6 @@
 import json
 from typing import Any
+from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -656,6 +657,35 @@ def s3_upload(filename):
         "original_name": filename,
         "size": 3,
     }
+
+
+class InvalidUploadsTests(TestCase):
+    def test_invalid_uploads(self):
+        """The form isn't valid, so the existing files are not removed"""
+        existing = {"name": "existing.txt", "size": 1, "type": "existing"}
+        initial_file = mock.Mock(spec=PlaceholderUploadedFile)
+        initial_file.name = "existing.txt"
+        initial_file.metadata = None
+        initial_file.get_initial_data.return_value = existing
+
+        for field_name, initial in [
+            ("main_notebook", initial_file),
+            ("attachments", [initial_file]),
+        ]:
+            for uploads in ["{", "1", "[1]", "[{}]", '[{"type": "placeholder"}]']:
+                with self.subTest(field_name=field_name, uploads=uploads):
+                    form = TestForm(
+                        data={f"{field_name}-uploads": uploads},
+                        initial={field_name: initial},
+                    )
+
+                    self.assertFalse(form.is_valid())
+                    self.assertTrue(form.has_error(f"{field_name}-uploads", "invalid"))
+                    # The page has the existing files when it's rendered again
+                    self.assertEqual(
+                        json.loads(form[f"{field_name}-uploads"].value()), [existing]
+                    )
+                    self.assertIn("Enter a valid JSON.", form.as_p())
 
 
 class MissingS3FileTests(MockS3Mixin, TestCase):
