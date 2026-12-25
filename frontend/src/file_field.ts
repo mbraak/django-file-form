@@ -143,6 +143,17 @@ class FileField {
     filesContainer.addEventListener("click", this.handleClick);
   }
 
+  async abortUpload(upload: BaseUpload): Promise<void> {
+    this.renderer.disableCancel(upload.uploadIndex);
+
+    try {
+      await upload.abort();
+    } catch {
+      // The upload is stopped, but the server couldn't remove it. For example, because
+      // the upload was just completed. The user doesn't want the file, so continue.
+    }
+  }
+
   addInitialFiles(initialFiles: InitialFile[]): void {
     if (initialFiles.length === 0) {
       return;
@@ -231,9 +242,9 @@ class FileField {
   }
 
   async handleCancel(upload: BaseUpload, moveFocus = false): Promise<void> {
-    this.renderer.disableCancel(upload.uploadIndex);
-    await upload.abort();
+    await this.abortUpload(upload);
     this.removeUploadFromList(upload, moveFocus);
+    this.updatePlaceholderInput();
     this.renderer.announce("{filename} removed", upload.displayName);
   }
 
@@ -385,8 +396,7 @@ class FileField {
     }
 
     if (upload.status === "uploading") {
-      this.renderer.disableCancel(upload.uploadIndex);
-      await upload.abort();
+      await this.abortUpload(upload);
     } else if (upload.status === "done") {
       this.renderer.disableDelete(upload.uploadIndex);
 
@@ -492,7 +502,10 @@ class FileField {
       this.handleProgress(upload, bytesUploaded, bytesTotal);
     };
     upload.onSuccess = () => {
-      this.handleSuccess(upload);
+      // Ignore an upload that is completed after the user has removed it
+      if (this.uploads.includes(upload)) {
+        this.handleSuccess(upload);
+      }
     };
     upload.start();
 

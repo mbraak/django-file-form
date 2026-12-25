@@ -468,6 +468,21 @@ describe("selecting files", () => {
     expect(tusAbort.mock.contexts[0]).toBe(replacedUpload);
   });
 
+  test("uploads the new file when aborting the current upload fails", async () => {
+    const { fileField, input } = createFileField();
+    tusAbort.mockRejectedValue(new Error("Not found"));
+    selectFiles(input, [mockFile("test1.txt")]);
+    selectFiles(input, [mockFile("test2.txt")]);
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads.map(({ name }) => name)).toStrictEqual([
+        "test2.txt"
+      ]);
+    });
+
+    expect(tusStart).toHaveBeenCalledTimes(2);
+  });
+
   test("deletes the current file from the server when it is replaced and multiple is false", async () => {
     const deleteSpy = vi
       .spyOn(TusUpload.prototype, "delete")
@@ -903,6 +918,50 @@ describe("clicking cancel", () => {
     expect(tusAbort).toHaveBeenCalledOnce();
     expect(parent.querySelector(".dff-file")).not.toBeInTheDocument();
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(upload);
+  });
+
+  test("removes the file from the uploads input", async () => {
+    const { fileField, input, parent, uploadsInput } = createFileField({
+      multiple: true
+    });
+    selectFiles(input, [mockFile("test1.txt"), mockFile("test2.txt")]);
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(2);
+    });
+
+    // The input also has the first file, which is still uploading
+    getTusUpload(fileField, 1).onSuccess?.();
+    query(parent, ".dff-file-id-0 .dff-cancel").click();
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(1);
+    });
+
+    expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+      expect.objectContaining({ name: "test2.txt" })
+    ]);
+  });
+
+  test("removes the file when the abort fails, and ignores a late success", async () => {
+    const onSuccess = vi.fn();
+    const { fileField, input, parent } = createFileField({
+      callbacks: { onSuccess }
+    });
+    tusAbort.mockRejectedValue(new Error("Not found"));
+    selectFiles(input, [mockFile("test.txt")]);
+    const upload = getTusUpload(fileField);
+
+    query(parent, ".dff-cancel").click();
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toStrictEqual([]);
+    });
+
+    upload.onSuccess?.();
+
+    expect(parent.querySelector(".dff-file")).not.toBeInTheDocument();
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 
   test("aborts the upload only once when cancel is clicked twice", async () => {
