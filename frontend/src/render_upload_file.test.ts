@@ -279,7 +279,7 @@ describe("addUploadedFile", () => {
     expect(div).toHaveAttribute("role", "listitem");
 
     expect(div).toHaveClass("dff-upload-success");
-    expect(div.querySelector(".dff-filesize")).toHaveTextContent("1 KB");
+    expect(div.querySelector(".dff-filesize")).toHaveTextContent("1.0 KB");
 
     const deleteButton = div.querySelector(".dff-delete");
 
@@ -306,7 +306,7 @@ describe("addUploadedFile", () => {
 
     const div = renderer.addUploadedFile("file.txt", 1, 0);
 
-    expect(div.querySelector(".dff-filesize")).toHaveTextContent("0 Bytes");
+    expect(div.querySelector(".dff-filesize")).toHaveTextContent("0 bytes");
   });
 
   test("translates the delete button", () => {

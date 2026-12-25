@@ -39,7 +39,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         uploaded_file = TemporaryUploadedFile.objects.get()
@@ -219,7 +219,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.assert_page_contains_text("Title field is required")
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         page.fill_title_field("abc")
@@ -352,6 +352,31 @@ class LiveTestCase(BaseLiveTestCase):
 
         el = page.find_upload_fail(temp_file)
         self.assertEqual(el.find_elements(By.CSS_SELECTOR, ".dff-delete"), [])
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=10)
+    def test_file_too_large(self):
+        page = self.page
+
+        large_file = page.create_temp_file("a" * 11)
+        small_file = page.create_temp_file("a" * 10)
+
+        page.open("/multiple")
+        page.upload_using_js(large_file)
+
+        el = page.find_upload_element(extra_class="dff-upload-fail")
+        self.assertEqual(
+            el.find_element(By.CSS_SELECTOR, ".dff-error").text,
+            "File is too large. The maximum size is 10 bytes.",
+        )
+
+        page.upload_using_js(small_file)
+        page.find_upload_success(small_file, upload_index=1)
+
+        # The failed upload isn't shown as an uploaded file after a validation error
+        page.submit()
+        page.assert_page_contains_text("Title field is required")
+        page.find_upload_success(small_file, upload_index=0)
+        self.assertEqual(page.get_upload_count(), 1)
 
     @override_settings(FILE_FORM_MUST_LOGIN=True)
     def test_permission_success(self):
@@ -504,13 +529,13 @@ class LiveTestCase(BaseLiveTestCase):
             By.CSS_SELECTOR, ".dff-file-id-0.dff-upload-success"
         )
         assert "test_placeholder1.txt" in el.text
-        assert "1 KB" in el.text
+        assert "1.0 KB" in el.text
 
         el = page.selenium.find_element(
             By.CSS_SELECTOR, ".dff-file-id-1.dff-upload-success"
         )
         assert "test_placeholder2.txt" in el.text
-        assert "2 KB" in el.text
+        assert "2.0 KB" in el.text
 
         # add file
         temp_file = page.create_temp_file("content1")
@@ -618,13 +643,13 @@ class LiveTestCase(BaseLiveTestCase):
 
         page.upload_using_js(temp_file)
         page.find_upload_success(temp_file, upload_index=0)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         temp_file.named_temporary_file.write(b"test-test-test")
         temp_file.named_temporary_file.seek(0)
 
         page.upload_using_js(temp_file)
-        page.assert_page_contains_text("14 Bytes")
+        page.assert_page_contains_text("14 bytes")
 
         self.assertEqual(page.get_upload_count(), 1)
 
@@ -674,7 +699,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         uploaded_file = TemporaryUploadedFile.objects.get()
@@ -738,7 +763,7 @@ class LiveTestCase(BaseLiveTestCase):
         page.upload_using_js(temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)
 
         page.submit()
@@ -772,14 +797,14 @@ class LiveTestCase(BaseLiveTestCase):
 
         page.open(f"/model_form/{example.id}")
 
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(page.find_title_field().get_property("value"), "title1")
 
         page.find_title_field().clear()
         page.fill_title_field("changed title")
 
         page.upload_using_js(temp_file)
-        page.assert_page_contains_text("11 Bytes")
+        page.assert_page_contains_text("11 bytes")
         page.submit()
 
         page.assert_page_contains_text("Upload success")
@@ -811,7 +836,7 @@ class LiveTestCase(BaseLiveTestCase):
 
         page = self.page
         page.open(f"/model_form/{example.id}")
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         page.delete_ajax_file()
         page.wait_until_upload_is_removed()
@@ -830,7 +855,7 @@ class LiveTestCase(BaseLiveTestCase):
 
         page = self.page
         page.open(f"/model_form/{example.id}")
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
 
         page.submit()
         page.assert_page_contains_text("Upload success")
@@ -913,6 +938,34 @@ class LiveTestCase(BaseLiveTestCase):
             {b"content1"},
         )
 
+    def test_model_form_multiple_edit_keeps_file_of_other_user(self):
+        page = self.page
+
+        example = Example2.objects.create(title="title1")
+
+        for name in ["one.txt", "two.txt"]:
+            example_file = ExampleFile(example=example)
+            example_file.input_file.save(name, ContentFile("original"))
+
+        page.open(f"/model_form_multiple/{example.id}")
+        page.find_upload_success_with_filename(filename="two.txt", upload_index=1)
+
+        # Someone else adds a file while the page is open
+        other_file = ExampleFile(example=example)
+        other_file.input_file.save("three.txt", ContentFile("other"))
+
+        page.delete_ajax_file(upload_index=0)
+        page.wait_until_upload_is_removed(upload_index=0)
+
+        page.submit()
+        page.assert_page_contains_text("Upload success")
+
+        self.assertCountEqual(
+            [f.input_file.name for f in example.files.all()],
+            ["example/two.txt", "example/three.txt"],
+        )
+        self.assertEqual(read_file(other_file.input_file), b"other")
+
     def test_model_form_multiple_edit_add_file(self):
         page = self.page
 
@@ -945,6 +998,34 @@ class LiveTestCase(BaseLiveTestCase):
             {read_file(example_file.input_file) for example_file in examples_files},
             {b"content1", b"content2"},
         )
+
+    def test_model_form_multiple_edit_shows_display_name(self):
+        page = self.page
+
+        filename = "test1_" + get_random_id()
+        temp_file = page.create_temp_file("content2")
+
+        example = Example2.objects.create(title="title1")
+        ExampleFile.objects.create(
+            input_file=ContentFile("content1", filename), example=example
+        )
+
+        def assert_display_name():
+            page.find_upload_success_with_filename(filename=filename)
+            el = page.selenium.find_element(By.CSS_SELECTOR, ".dff-filename")
+            self.assertEqual(el.text, filename)
+
+        page.open(f"/model_form_multiple/{example.id}")
+        assert_display_name()
+
+        # The display name is still there after a validation error
+        page.upload_using_js(temp_file)
+        page.find_upload_success(temp_file, upload_index=1)
+        page.find_title_field().clear()
+        page.fill_title_field(" ")
+        page.submit()
+        page.assert_page_contains_text("This field is required")
+        assert_display_name()
 
     def test_model_form_multiple_edit_remove_all_files(self):
         page = self.page
@@ -1027,5 +1108,5 @@ class LiveTestCase(BaseLiveTestCase):
         page.drop_file(drop_area, temp_file)
 
         page.find_upload_success(temp_file)
-        page.assert_page_contains_text("8 Bytes")
+        page.assert_page_contains_text("8 bytes")
         self.assertEqual(TemporaryUploadedFile.objects.count(), 1)

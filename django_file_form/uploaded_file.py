@@ -14,10 +14,16 @@ from django.db.models.fields.files import FieldFile
 # Optional keys are in a subclass with total=False, because NotRequired needs Python 3.11.
 
 
-class InitialExistingFile(TypedDict):
+class _InitialExistingFileRequired(TypedDict):
+    # The name in the storage; identifies the file
     name: str
     size: int
     type: Literal["existing"]
+
+
+class InitialExistingFile(_InitialExistingFileRequired, total=False):
+    # The name that is shown to the user. Older versions of the frontend don't send it.
+    display_name: str
 
 
 class InitialPlaceholderFile(TypedDict):
@@ -83,6 +89,22 @@ class PlaceholderUploadedFile:
         }
 
 
+class MissingS3UploadedFile:
+    """
+    An uploaded S3 file that is no longer in the bucket; for example, because the
+    form is submitted twice. The form field gives a validation error for it.
+    """
+
+    def __init__(self, file_id: str, name: str, original_name: str, size: int) -> None:
+        self.file_id = file_id
+        self.name = name
+        self.original_name = original_name
+        self.size = size
+        self.is_placeholder = False
+        self.is_s3direct = True
+        self.metadata: Any = None
+
+
 # Django's file classes are generic only in django-stubs, not at runtime
 if TYPE_CHECKING:
     _UploadedFileBase = uploadedfile.UploadedFile[Any]
@@ -116,6 +138,7 @@ class UploadedTusFile(_UploadedFileBase):
 
 
 try:
+    from botocore.exceptions import ClientError
     from storages.backends.s3boto3 import S3Boto3StorageFile
 
     from django_file_form.s3_multipart.utils import get_storage
@@ -131,7 +154,14 @@ try:
             metadata: Any = None,
             **kwargs: Any,
         ) -> None:
-            super().__init__(name=name, mode="rb", storage=get_storage(), **kwargs)
+            # This gets the object from S3, without the content. Raise the same error
+            # for a missing file as S3Boto3Storage.open.
+            try:
+                super().__init__(name=name, mode="rb", storage=get_storage(), **kwargs)
+            except ClientError as error:
+                if error.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
+                    raise FileNotFoundError(f"File does not exist: {name}") from error
+                raise
 
             self.file_id = file_id
             self.original_name = original_name
@@ -173,7 +203,12 @@ def get_initial_data_from_field_file(
         return None
 
     try:
-        return {"name": field_file.name, "size": field_file.size, "type": "existing"}
+        return {
+            "display_name": os.path.basename(field_file.name),
+            "name": field_file.name,
+            "size": field_file.size,
+            "type": "existing",
+        }
     except Exception:
         return None
 

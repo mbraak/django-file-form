@@ -1,6 +1,7 @@
 import tempfile
 
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.test import TestCase
 
 from django_file_form.uploaded_file import (
@@ -78,7 +79,26 @@ class UploadedFileTests(TestCase):
 
         self.assertEqual(
             get_initial_data_from_uploaded_file(example.input_file),
-            {"name": example.input_file.name, "size": 3, "type": "existing"},
+            {
+                "display_name": "test.txt",
+                "name": "example/test.txt",
+                "size": 3,
+                "type": "existing",
+            },
+        )
+
+    def test_field_file_without_directory(self):
+        default_storage.save("test.txt", ContentFile(b"abc"))
+        example = Example.objects.create(title="abc", input_file="test.txt")
+
+        self.assertEqual(
+            get_initial_data_from_uploaded_file(example.input_file),
+            {
+                "display_name": "test.txt",
+                "name": "test.txt",
+                "size": 3,
+                "type": "existing",
+            },
         )
 
     def test_field_file_that_does_not_exist(self):

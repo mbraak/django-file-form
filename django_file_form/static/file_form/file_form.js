@@ -174,20 +174,19 @@
     };
   }
 
-  const formatBytes = (bytes, decimals) => {
-    if (bytes === 0) {
-      return "0 Bytes";
-    }
+  // The same format as Django uses for file sizes in English
+  const formatBytes = bytes => {
     const k = 1024;
-    const dm = decimals;
-    const sizes = ["Bytes", "KB", "MB", "GB"];
+    if (bytes < k) {
+      return bytes === 1 ? "1 byte" : `${bytes.toString()} bytes`;
+    }
+    const sizes = ["KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    const n = Number.parseFloat((bytes / k ** i).toFixed(dm));
-    const size = sizes[i];
+    const size = sizes[i - 1];
     if (size == null) {
       return "";
     } else {
-      return `${n.toString()} ${size}`;
+      return `${(bytes / k ** i).toFixed(1)} ${size}`;
     }
   };
   const getInputNameWithPrefix = (fieldName, prefix) => prefix ? `${prefix}-${fieldName}` : fieldName;
@@ -264,6 +263,9 @@
     _announce(key, filename) {
       this._status.replaceChildren(document.createTextNode(this._formatTranslation(key, filename)));
     }
+    _announceTooLarge(filename, maxSize) {
+      this._status.replaceChildren(document.createTextNode(`${filename}: ${this._formatTooLarge(maxSize)}`));
+    }
     _clearInput() {
       this._input.value = "";
     }
@@ -322,8 +324,10 @@
         this._findDeleteButton(index)?.focus();
       }
     }
-    _setError(index) {
-      this._setErrorMessage(index, this._getTranslation("Upload failed"));
+
+    // maxSize: the maximum size in bytes, if the file is larger than that
+    _setError(index, maxSize) {
+      this._setErrorMessage(index, maxSize == null ? this._getTranslation("Upload failed") : this._formatTooLarge(maxSize));
       const el = this._findFileDiv(index);
       if (el) {
         el.classList.add("dff-upload-fail");
@@ -358,7 +362,7 @@
         }
         if (size != null) {
           const fileSizeInfo = document.createElement("span");
-          this._setTextContent(fileSizeInfo, formatBytes(size, 2));
+          this._setTextContent(fileSizeInfo, formatBytes(size));
           fileSizeInfo.className = "dff-filesize";
           el.append(fileSizeInfo);
         }
@@ -465,6 +469,9 @@
       }
       return this._input;
     }
+    _formatTooLarge(maxSize) {
+      return this._getTranslation("File is too large").replace("{size}", () => formatBytes(maxSize));
+    }
     _formatTranslation(key, filename) {
       // A replacer function, so that "$&" in the filename is not a pattern
       return this._getTranslation(key).replace("{filename}", () => filename);
@@ -561,16 +568,23 @@
   // Wait times in ms before retrying a failed request; there is one retry for each value
   const DEFAULT_RETRY_DELAYS = [0, 1000, 3000, 5000];
   let BaseUpload$1 = class BaseUpload {
+    /**
+     * The name that is shown to the user; the name identifies the file.
+     * @internal
+     */
+    _displayName;
     name;
     status;
     type;
     uploadIndex;
     constructor({
+      _displayName: displayName,
       _name: name,
       _status: status,
       _type: type,
       _uploadIndex: uploadIndex
     }) {
+      this._displayName = displayName ?? name;
       this.name = name;
       this.status = status;
       this.type = type;
@@ -2466,6 +2480,21 @@
     xhr.send(null);
   });
 
+  // The maximum upload size in bytes, if the server refused the file because it's
+  // larger than that; the server sends the maximum in the Tus-Max-Size header.
+  // A proxy can also respond with 413, but then the maximum is unknown.
+  const getExceededMaxSize = (error, fileSize) => {
+    if (!(error instanceof DetailedError) || fileSize == null) {
+      return undefined;
+    }
+    const response = error.originalResponse;
+    if (response?.getStatus() !== 413) {
+      return undefined;
+    }
+    const maxSize = parseInt(response.getHeader("Tus-Max-Size") ?? "", 10);
+    return fileSize > maxSize ? maxSize : undefined;
+  };
+
   class TusUpload extends BaseUpload$1 {
     _onError;
     _onProgress;
@@ -2569,12 +2598,14 @@
   class BaseUploadedFile extends BaseUpload$1 {
     _size;
     constructor({
+      _displayName: displayName,
       _name: name,
       _size: size,
       _type: type,
       _uploadIndex: uploadIndex
     }) {
       super({
+        _displayName: displayName,
         _name: name,
         _status: "done",
         _type: type,
@@ -2618,6 +2649,7 @@
   class ExistingFile extends BaseUploadedFile {
     constructor(initialFile, uploadIndex) {
       super({
+        _displayName: initialFile.display_name,
         _name: initialFile.name,
         _size: initialFile.size,
         _type: "existing",
@@ -2629,6 +2661,7 @@
     }
     _getInitialFile() {
       return {
+        display_name: this._displayName,
         name: this.name,
         size: this._size,
         type: "existing"
@@ -2798,11 +2831,6 @@
         _renderer: renderer
       } = this;
       const addInitialFile = initialFile => {
-        const {
-          size
-        } = initialFile;
-        const name = initialFile.type === "s3" && initialFile.original_name ? initialFile.original_name : initialFile.name;
-        const element = renderer._addUploadedFile(name, this._nextUploadIndex, size);
         const upload = createUploadedFile({
           _csrfToken: this._csrfToken,
           _initialFile: initialFile,
@@ -2810,6 +2838,7 @@
           _uploadUrl: this._uploadUrl
         });
         this._uploads.push(upload);
+        const element = renderer._addUploadedFile(upload._displayName, upload.uploadIndex, initialFile.size);
         this._emitEvent("addUpload", element, upload);
       };
       if (multiple) {
@@ -2861,7 +2890,7 @@
       this._renderer._disableCancel(upload.uploadIndex);
       await upload.abort();
       this._removeUploadFromList(upload, moveFocus);
-      this._renderer._announce("{filename} removed", upload.name);
+      this._renderer._announce("{filename} removed", upload._displayName);
     }
     _handleClick = e => {
       const target = e.target;
@@ -2897,9 +2926,15 @@
       }
     };
     _handleError = (upload, error) => {
-      this._renderer._setError(upload.uploadIndex);
-      this._renderer._announce("Upload failed: {filename}", upload.name);
+      const maxSize = getExceededMaxSize(error, upload.getSize());
+      this._renderer._setError(upload.uploadIndex, maxSize);
+      if (maxSize == null) {
+        this._renderer._announce("Upload failed: {filename}", upload._displayName);
+      } else {
+        this._renderer._announceTooLarge(upload._displayName, maxSize);
+      }
       upload.status = "error";
+      this._updatePlaceholderInput();
       const {
         onError
       } = this._callbacks;
@@ -2927,7 +2962,7 @@
       this._updatePlaceholderInput();
       renderer._clearInput();
       renderer._setSuccess(upload.uploadIndex, upload.getSize());
-      renderer._announce("{filename} uploaded", upload.name);
+      renderer._announce("{filename} uploaded", upload._displayName);
       upload.status = "done";
       const {
         onSuccess
@@ -2980,13 +3015,13 @@
           await upload.delete();
         } catch {
           this._renderer._setDeleteFailed(upload.uploadIndex, moveFocus);
-          this._renderer._announce("Delete failed: {filename}", upload.name);
+          this._renderer._announce("Delete failed: {filename}", upload._displayName);
           return;
         }
       }
       this._removeUploadFromList(upload, moveFocus);
       this._updatePlaceholderInput();
-      this._renderer._announce("{filename} removed", upload.name);
+      this._renderer._announce("{filename} removed", upload._displayName);
     }
     _removeUploadFromList(upload, moveFocus = false) {
       this._renderer._deleteFile(upload.uploadIndex, moveFocus);
@@ -3007,7 +3042,10 @@
       if (!input) {
         return;
       }
-      const placeholdersInfo = this._uploads.map(upload => upload._getInitialFile());
+
+      // Leave out failed uploads. Otherwise they are rendered as uploaded files when
+      // the form has validation errors.
+      const placeholdersInfo = this._uploads.filter(upload => upload.status !== "error").map(upload => upload._getInitialFile());
       input.value = JSON.stringify(placeholdersInfo);
     }
     async _uploadFile(file) {

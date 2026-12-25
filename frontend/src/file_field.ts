@@ -6,6 +6,7 @@ import DropArea from "./drop_area.ts";
 import RenderUploadFile from "./render_upload_file.ts";
 import S3Upload from "./uploads/s3_upload.ts";
 import TusUpload from "./uploads/tus_upload.ts";
+import { getExceededMaxSize } from "./uploads/tus_utils.ts";
 import { createUploadedFile } from "./uploads/uploaded_file.ts";
 import {
   findInput,
@@ -150,18 +151,6 @@ class FileField {
     const { multiple, renderer } = this;
 
     const addInitialFile = (initialFile: InitialFile): void => {
-      const { size } = initialFile;
-      const name =
-        initialFile.type === "s3" && initialFile.original_name
-          ? initialFile.original_name
-          : initialFile.name;
-
-      const element = renderer.addUploadedFile(
-        name,
-        this.nextUploadIndex,
-        size
-      );
-
       const upload = createUploadedFile({
         csrfToken: this.csrfToken,
         initialFile,
@@ -169,6 +158,12 @@ class FileField {
         uploadUrl: this.uploadUrl
       });
       this.uploads.push(upload);
+
+      const element = renderer.addUploadedFile(
+        upload.displayName,
+        upload.uploadIndex,
+        initialFile.size
+      );
 
       this.emitEvent("addUpload", element, upload);
     };
@@ -239,7 +234,7 @@ class FileField {
     this.renderer.disableCancel(upload.uploadIndex);
     await upload.abort();
     this.removeUploadFromList(upload, moveFocus);
-    this.renderer.announce("{filename} removed", upload.name);
+    this.renderer.announce("{filename} removed", upload.displayName);
   }
 
   handleClick = (e: Event): void => {
@@ -285,9 +280,18 @@ class FileField {
   };
 
   handleError = (upload: BaseUpload, error: unknown): void => {
-    this.renderer.setError(upload.uploadIndex);
-    this.renderer.announce("Upload failed: {filename}", upload.name);
+    const maxSize = getExceededMaxSize(error, upload.getSize());
+
+    this.renderer.setError(upload.uploadIndex, maxSize);
+
+    if (maxSize == null) {
+      this.renderer.announce("Upload failed: {filename}", upload.displayName);
+    } else {
+      this.renderer.announceTooLarge(upload.displayName, maxSize);
+    }
+
     upload.status = "error";
+    this.updatePlaceholderInput();
 
     const { onError } = this.callbacks;
 
@@ -324,7 +328,7 @@ class FileField {
 
     renderer.clearInput();
     renderer.setSuccess(upload.uploadIndex, upload.getSize());
-    renderer.announce("{filename} uploaded", upload.name);
+    renderer.announce("{filename} uploaded", upload.displayName);
     upload.status = "done";
 
     const { onSuccess } = this.callbacks;
@@ -390,14 +394,14 @@ class FileField {
         await upload.delete();
       } catch {
         this.renderer.setDeleteFailed(upload.uploadIndex, moveFocus);
-        this.renderer.announce("Delete failed: {filename}", upload.name);
+        this.renderer.announce("Delete failed: {filename}", upload.displayName);
         return;
       }
     }
 
     this.removeUploadFromList(upload, moveFocus);
     this.updatePlaceholderInput();
-    this.renderer.announce("{filename} removed", upload.name);
+    this.renderer.announce("{filename} removed", upload.displayName);
   }
 
   removeUploadFromList(upload: BaseUpload, moveFocus = false): void {
@@ -428,9 +432,11 @@ class FileField {
       return;
     }
 
-    const placeholdersInfo: InitialFile[] = this.uploads.map(upload =>
-      upload.getInitialFile()
-    );
+    // Leave out failed uploads. Otherwise they are rendered as uploaded files when
+    // the form has validation errors.
+    const placeholdersInfo: InitialFile[] = this.uploads
+      .filter(upload => upload.status !== "error")
+      .map(upload => upload.getInitialFile());
 
     input.value = JSON.stringify(placeholdersInfo);
   }

@@ -13,7 +13,7 @@
     "tsc": "tsc --noEmit",
     "watch": "rollup -w -c rollup.config.mjs",
     "ci": "npm run lint && npm run cspell && npm run tsc && npm run test",
-    "cspell": "cspell --config ../cspell.json \"src/**\" \"style/**\""
+    "cspell": "cspell --config ../cspell.json --root .. \"frontend/src/**\" \"frontend/style/**\" \"django_file_form/**/*.py\" \"testproject/**/*.py\""
   },
   "repository": {
     "type": "git",

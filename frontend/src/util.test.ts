@@ -33,28 +33,21 @@ describe("findInput", () => {
 });
 
 describe("formatBytes", () => {
-  test("formats 0 bytes", () => {
-    expect(formatBytes(0, 10)).toBe("0 Bytes");
-  });
-
-  test("formats 1200 bytes", () => {
-    expect(formatBytes(1200, 0)).toBe("1 KB");
-  });
-
-  test("formats 1200 with 2 decimals", () => {
-    expect(formatBytes(1200, 2)).toBe("1.17 KB");
-  });
-
   test.each([
-    { bytes: 500, expected: "500 Bytes" },
+    { bytes: 0, expected: "0 bytes" },
+    { bytes: 1, expected: "1 byte" },
+    { bytes: 500, expected: "500 bytes" },
+    { bytes: 1023, expected: "1023 bytes" },
+    { bytes: 1024, expected: "1.0 KB" },
+    { bytes: 1200, expected: "1.2 KB" },
     { bytes: 1.5 * 1024 ** 2, expected: "1.5 MB" },
-    { bytes: 2 * 1024 ** 3, expected: "2 GB" }
+    { bytes: 2 * 1024 ** 3, expected: "2.0 GB" }
   ])("formats $bytes bytes as $expected", ({ bytes, expected }) => {
-    expect(formatBytes(bytes, 2)).toBe(expected);
+    expect(formatBytes(bytes)).toBe(expected);
   });
 
   test("returns an empty string for a size of a TB or more", () => {
-    expect(formatBytes(1024 ** 4, 2)).toBe("");
+    expect(formatBytes(1024 ** 4)).toBe("");
   });
 });
 

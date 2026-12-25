@@ -11,6 +11,7 @@ import {
 import type { Callbacks, UploadEvent } from "./file_field.ts";
 import type { InitialFile } from "./uploads/base_upload.ts";
 
+import { createUploadError } from "../testSetup/upload_error.ts";
 import FileField from "./file_field.ts";
 import S3Upload from "./uploads/s3_upload.ts";
 import TusUpload from "./uploads/tus_upload.ts";
@@ -114,8 +115,8 @@ const getUpload = (fileField: FileField, index = 0) => {
   return upload;
 };
 
-const getTusUpload = (fileField: FileField) => {
-  const upload = getUpload(fileField);
+const getTusUpload = (fileField: FileField, index = 0) => {
+  const upload = getUpload(fileField, index);
 
   if (!(upload instanceof TusUpload)) {
     throw new TypeError("Upload is not a tus upload");
@@ -153,6 +154,13 @@ const existingFile: InitialFile = {
   type: "existing"
 };
 
+const existingFileInDirectory: InitialFile = {
+  display_name: "existing.txt",
+  name: "documents/existing.txt",
+  size: 1024,
+  type: "existing"
+};
+
 let tusAbort: MockInstance<TusUpload["abort"]>;
 let tusStart: MockInstance<TusUpload["start"]>;
 let s3Start: MockInstance<S3Upload["start"]>;
@@ -181,8 +189,30 @@ describe("constructor", () => {
     expect(fileDiv?.querySelector(".dff-filename")).toHaveTextContent(
       "existing.txt"
     );
-    expect(fileDiv?.querySelector(".dff-filesize")).toHaveTextContent("1 KB");
+    expect(fileDiv?.querySelector(".dff-filesize")).toHaveTextContent("1.0 KB");
     expect(fileDiv?.querySelector(".dff-delete")).toBeInTheDocument();
+  });
+
+  test("renders the display name of an existing file", () => {
+    const { parent } = createFileField({ initial: [existingFileInDirectory] });
+
+    // A regular expression, because a string also matches a part of the text
+    expect(query(parent, ".dff-filename")).toHaveTextContent(
+      /^existing\.txt$/
+    );
+  });
+
+  test("dispatches an addUpload event with the name of an existing file", () => {
+    const listener = vi.fn();
+    document.addEventListener("addUpload", listener);
+
+    createFileField({ initial: [existingFileInDirectory] });
+
+    document.removeEventListener("addUpload", listener);
+
+    const event = listener.mock.calls[0]?.[0] as UploadEvent;
+
+    expect(event.detail.fileName).toBe("documents/existing.txt");
   });
 
   test("dispatches an addUpload event for an initial file", () => {
@@ -654,6 +684,72 @@ describe("handleError", () => {
     );
   });
 
+  test("renders and announces the maximum size when the file is too large", () => {
+    const onError = vi.fn();
+    const { fileField, input, parent } = createFileField({
+      callbacks: { onError },
+      translations: {
+        "File is too large": "Bestand is te groot. Maximaal {size}."
+      }
+    });
+    const error = createUploadError(413, { "Tus-Max-Size": "2" });
+
+    selectFiles(input, [mockFile("file.txt")]);
+    const upload = getTusUpload(fileField);
+    upload.onError?.(error);
+
+    expect(query(parent, ".dff-error")).toHaveTextContent(
+      "Bestand is te groot. Maximaal 2 bytes."
+    );
+    expect(getStatus(parent)).toBe(
+      "file.txt: Bestand is te groot. Maximaal 2 bytes."
+    );
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error, upload);
+  });
+
+  // Otherwise it's rendered as an uploaded file after a validation error
+  describe("leaves out the failed upload in the uploads input", () => {
+    const uploadTwoFiles = async () => {
+      const { fileField, input, uploadsInput } = createFileField({
+        multiple: true
+      });
+
+      selectFiles(input, [mockFile("failed.txt"), mockFile("success.txt")]);
+
+      await vi.waitFor(() => {
+        expect(fileField.uploads).toHaveLength(2);
+      });
+
+      return {
+        failed: getTusUpload(fileField, 0),
+        success: getTusUpload(fileField, 1),
+        uploadsInput
+      };
+    };
+
+    test("when it fails before another upload succeeds", async () => {
+      const { failed, success, uploadsInput } = await uploadTwoFiles();
+
+      failed.onError?.(new Error("failed"));
+      success.onSuccess?.();
+
+      expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+        expect.objectContaining({ name: "success.txt" })
+      ]);
+    });
+
+    test("when it fails after another upload succeeds", async () => {
+      const { failed, success, uploadsInput } = await uploadTwoFiles();
+
+      success.onSuccess?.();
+      failed.onError?.(new Error("failed"));
+
+      expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+        expect.objectContaining({ name: "success.txt" })
+      ]);
+    });
+  });
+
   test("calls the onError callback for a tus upload", () => {
     const onError = vi.fn();
     const { fileField, input } = createFileField({ callbacks: { onError } });
@@ -844,6 +940,20 @@ describe("clicking the filename", () => {
     });
   });
 
+  test("calls the onClick callback with the name instead of the display name", () => {
+    const onClick = vi.fn();
+    const { parent } = createFileField({
+      callbacks: { onClick },
+      initial: [existingFileInDirectory]
+    });
+
+    query(parent, ".dff-filename").click();
+
+    expect(onClick).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ fileName: "documents/existing.txt" })
+    );
+  });
+
   test("renders the filename as a button when there is an onClick callback", () => {
     const { parent } = createFileField({
       callbacks: { onClick: vi.fn() },
@@ -930,6 +1040,20 @@ describe("announcements", () => {
     expect(getStatus(parent)).toBe("existing.txt removed");
   });
 
+  test("announces the display name of a deleted file", async () => {
+    const { fileField, parent } = createFileField({
+      initial: [existingFileInDirectory]
+    });
+
+    query(parent, ".dff-delete").click();
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(0);
+    });
+
+    expect(getStatus(parent)).toBe("existing.txt removed");
+  });
+
   test("announces a failed delete", async () => {
     vi.spyOn(ExistingFile.prototype, "delete").mockRejectedValue(
       new Error("Delete failed")
@@ -965,6 +1089,28 @@ describe("announcements", () => {
     getTusUpload(fileField).onSuccess?.();
 
     expect(getStatus(parent)).toBe("file.txt geüpload");
+  });
+});
+
+describe("existing file with the same display name as a new file", () => {
+  test("keeps both files", async () => {
+    const { fileField, input, uploadsInput } = createFileField({
+      initial: [existingFileInDirectory],
+      multiple: true
+    });
+
+    selectFiles(input, [mockFile("existing.txt")]);
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(2);
+    });
+
+    fileField.updatePlaceholderInput();
+
+    expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+      existingFileInDirectory,
+      expect.objectContaining({ name: "existing.txt", type: "tus" })
+    ]);
   });
 });
 

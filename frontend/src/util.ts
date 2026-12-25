@@ -1,19 +1,19 @@
-export const formatBytes = (bytes: number, decimals: number): string => {
-  if (bytes === 0) {
-    return "0 Bytes";
+// The same format as Django uses for file sizes in English
+export const formatBytes = (bytes: number): string => {
+  const k = 1024;
+
+  if (bytes < k) {
+    return bytes === 1 ? "1 byte" : `${bytes.toString()} bytes`;
   }
 
-  const k = 1024;
-  const dm = decimals <= 0 ? 0 : decimals || 2;
-  const sizes = ["Bytes", "KB", "MB", "GB"];
+  const sizes = ["KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  const n = Number.parseFloat((bytes / k ** i).toFixed(dm));
-  const size = sizes[i];
+  const size = sizes[i - 1];
 
   if (size == null) {
     return "";
   } else {
-    return `${n.toString()} ${size}`;
+    return `${(bytes / k ** i).toFixed(1)} ${size}`;
   }
 };
 

@@ -56,7 +56,7 @@ The callbacks are:
 
 The `upload` parameter of the callbacks is an upload object of django-file-form. It has these properties and methods:
 
-- `name`: the file name
+- `name`: the file name; for an existing file, this is the name in the storage, including the directory
 - `type`: the kind of upload
   - `tus`: a tus upload
   - `s3`: an S3 upload

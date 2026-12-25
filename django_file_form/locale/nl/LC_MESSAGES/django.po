@@ -49,3 +49,12 @@ msgstr "Upload mislukt: {filename}"
 #, python-brace-format
 msgid "Delete failed: {filename}"
 msgstr "Verwijderen mislukt: {filename}"
+
+#: fields.py widgets/base_upload_widget.py
+#, python-brace-format
+msgid "File is too large. The maximum size is {size}."
+msgstr "Bestand is te groot. De maximale grootte is {size}."
+
+#: fields.py
+msgid "File is no longer available. Please upload it again."
+msgstr "Bestand is niet meer beschikbaar. Upload het opnieuw."

@@ -53,7 +53,8 @@ afterAll(() => {
 });
 
 const existingFile: InitialExistingFile = {
-  name: "existing.txt",
+  display_name: "existing.txt",
+  name: "documents/existing.txt",
   size: 1024,
   type: "existing"
 };
@@ -136,8 +137,20 @@ describe("ExistingFile", () => {
     const upload = create(existingFile);
 
     expect(upload).toBeInstanceOf(ExistingFile);
-    expect(upload.name).toBe("existing.txt");
+    expect(upload.name).toBe("documents/existing.txt");
+    expect(upload.displayName).toBe("existing.txt");
     expect(upload.getId()).toBeUndefined();
+  });
+
+  // An older version of the server doesn't send a display name
+  test("shows the name when there is no display name", () => {
+    const upload = create({
+      name: "documents/existing.txt",
+      size: 1024,
+      type: "existing"
+    });
+
+    expect(upload.displayName).toBe("documents/existing.txt");
   });
 
   test("deletes without a request", async () => {

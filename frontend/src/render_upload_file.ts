@@ -94,6 +94,12 @@ class RenderUploadFile {
     );
   }
 
+  public announceTooLarge(filename: string, maxSize: number): void {
+    this.status.replaceChildren(
+      document.createTextNode(`${filename}: ${this.formatTooLarge(maxSize)}`)
+    );
+  }
+
   public clearInput(): void {
     this.input.value = "";
   }
@@ -170,8 +176,14 @@ class RenderUploadFile {
     }
   }
 
-  public setError(index: number): void {
-    this.setErrorMessage(index, this.getTranslation("Upload failed"));
+  // maxSize: the maximum size in bytes, if the file is larger than that
+  public setError(index: number, maxSize?: number): void {
+    this.setErrorMessage(
+      index,
+      maxSize == null
+        ? this.getTranslation("Upload failed")
+        : this.formatTooLarge(maxSize)
+    );
 
     const el = this.findFileDiv(index);
     if (el) {
@@ -216,7 +228,7 @@ class RenderUploadFile {
 
       if (size != null) {
         const fileSizeInfo = document.createElement("span");
-        this.setTextContent(fileSizeInfo, formatBytes(size, 2));
+        this.setTextContent(fileSizeInfo, formatBytes(size));
         fileSizeInfo.className = "dff-filesize";
 
         el.append(fileSizeInfo);
@@ -372,6 +384,12 @@ class RenderUploadFile {
     }
 
     return this.input;
+  }
+
+  private formatTooLarge(maxSize: number): string {
+    return this.getTranslation("File is too large").replace("{size}", () =>
+      formatBytes(maxSize)
+    );
   }
 
   private formatTranslation(key: string, filename: string): string {
