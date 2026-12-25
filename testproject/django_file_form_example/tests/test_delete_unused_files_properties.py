@@ -17,6 +17,7 @@ from hypothesis.extra.django import TestCase
 from django_file_form import conf
 from django_file_form.models import TemporaryUploadedFile
 from django_file_form.tus.utils import create_uploaded_file_in_db_with_move
+from django_file_form_example.tests.utils.property_testing import get_max_examples
 
 NOW = datetime(2026, 1, 15, 12, tzinfo=UTC)
 HOUR = 3600
@@ -99,7 +100,7 @@ class DeleteUnusedFilesPropertyTests(TestCase):
             ],
         )
 
-    @settings(deadline=None, max_examples=200)
+    @settings(deadline=None, max_examples=get_max_examples(200))
     @given(
         cache_timeout=cache_timeouts,
         upload_dir=st.sampled_from(["temp_uploads", "./temp_uploads", "absolute"]),

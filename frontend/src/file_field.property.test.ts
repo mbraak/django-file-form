@@ -4,13 +4,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type BaseUpload from "./uploads/base_upload.ts";
 import type { InitialFile } from "./uploads/base_upload.ts";
 
+import { getNumRuns, PROPERTY_TEST_TIMEOUT } from "../testSetup/property_testing.ts";
 import FileField from "./file_field.ts";
 import S3Upload from "./uploads/s3_upload.ts";
 import TusUpload from "./uploads/tus_upload.ts";
 import { UploadedTusFile } from "./uploads/uploaded_file.ts";
-
-// In ms; these tests can take a few seconds, and CI can be slower
-const TIMEOUT = 30_000;
 
 type Action =
   | { fileNumber: number; kind: "cancel" | "delete" | "fail" | "finish" }
@@ -431,7 +429,7 @@ const actions: fc.Arbitrary<Action[]> = fc.array(
 
 test(
   "shows and submits the right files after random actions",
-  { timeout: TIMEOUT },
+  { timeout: PROPERTY_TEST_TIMEOUT },
   async () => {
     await fc.assert(
       fc.property(
@@ -460,7 +458,7 @@ test(
           }
         }
       ),
-      { numRuns: 1000 }
+      { numRuns: getNumRuns(1000) }
     );
   }
 );

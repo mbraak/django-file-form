@@ -11,6 +11,7 @@ import {
   vi
 } from "vitest";
 
+import { getNumRuns, PROPERTY_TEST_TIMEOUT } from "../../testSetup/property_testing.ts";
 import {
   abortMultipartUpload,
   completeMultipartUpload,
@@ -403,7 +404,7 @@ describe("getChunkRanges", () => {
     expect(getChunkRanges(size)).toHaveLength(chunks);
   });
 
-  test("covers the file without gaps or overlaps", async () => {
+  test("covers the file without gaps or overlaps", { timeout: PROPERTY_TEST_TIMEOUT }, async () => {
     await fc.assert(
       fc.property(fileSizes, size => {
         const ranges = getChunkRanges(size);
@@ -412,11 +413,12 @@ describe("getChunkRanges", () => {
 
         // Each chunk starts at the end of the previous one
         expect([...starts, size]).toStrictEqual([0, ...ends]);
-      })
+      }),
+      { numRuns: getNumRuns(100) }
     );
   });
 
-  test("respects the limits of S3", async () => {
+  test("respects the limits of S3", { timeout: PROPERTY_TEST_TIMEOUT }, async () => {
     await fc.assert(
       fc.property(fileSizes, size => {
         const chunkSizes = getChunkRanges(size).map(
@@ -436,7 +438,8 @@ describe("getChunkRanges", () => {
           expect(chunkSize).toBeGreaterThanOrEqual(5 * MB);
           expect(lastSize).toBeLessThanOrEqual(chunkSize);
         }
-      })
+      }),
+      { numRuns: getNumRuns(100) }
     );
   });
 });

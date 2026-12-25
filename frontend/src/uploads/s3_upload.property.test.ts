@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { getNumRuns, PROPERTY_TEST_TIMEOUT } from "../../testSetup/property_testing.ts";
 import S3Upload from "./s3_upload.ts";
 import { MB, type Part } from "./s3_utils.ts";
 
@@ -313,9 +314,6 @@ const runUpload = async ({
   };
 };
 
-// In ms; these tests take a few seconds, and CI can be slower
-const TIMEOUT = 30_000;
-
 const isFatal = (behavior: Behavior) => FATAL_BEHAVIORS.includes(behavior);
 
 const getPartCount = (file: File) =>
@@ -347,7 +345,7 @@ const isCompleted = (file: File): boolean => {
 const isCleanedUp = (): boolean =>
   server.state === "aborted" || server.state === "none";
 
-test("an upload with random errors is completed or cleaned up", { timeout: TIMEOUT }, async () => {
+test("an upload with random errors is completed or cleaned up", { timeout: PROPERTY_TEST_TIMEOUT }, async () => {
   await fc.assert(
     fc.property(fc.record(uploadParameters), async parameters => {
       const { file, retryCount } = parameters;
@@ -382,11 +380,11 @@ test("an upload with random errors is completed or cleaned up", { timeout: TIMEO
         !isSuccess || lastProgress?.[0] === file.size
       ).toBe(true);
     }),
-    { numRuns: 100 }
+    { numRuns: getNumRuns(100) }
   );
 });
 
-test("an upload that is aborted at a random moment is cleaned up", { timeout: TIMEOUT }, async () => {
+test("an upload that is aborted at a random moment is cleaned up", { timeout: PROPERTY_TEST_TIMEOUT }, async () => {
   const abortMoment = fc.record({
     requestIndex: fc.integer({ max: 8, min: 0 }),
     when: fc.constantFrom<AbortMoment["when"]>(
@@ -419,6 +417,6 @@ test("an upload that is aborted at a random moment is cleaned up", { timeout: TI
         expect(server.abortCount).toBeLessThanOrEqual(1);
       }
     ),
-    { numRuns: 100 }
+    { numRuns: getNumRuns(100) }
   );
 });

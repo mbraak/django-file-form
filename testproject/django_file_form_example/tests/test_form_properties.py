@@ -30,6 +30,7 @@ from django_file_form.forms import (
 )
 from django_file_form.models import TemporaryUploadedFile
 from django_file_form_example.models import Example, Example2, ExampleFile
+from django_file_form_example.tests.utils.property_testing import get_max_examples
 from django_file_form_example.tests.utils.test_utils import (
     get_random_id,
     read_file,
@@ -376,5 +377,9 @@ class FormPropertyTests(TestCase):
     def test_random_edits(self):
         run_state_machine_as_test(
             FormMachine,
-            settings=settings(deadline=None, max_examples=100, stateful_step_count=20),
+            settings=settings(
+                deadline=None,
+                max_examples=get_max_examples(100),
+                stateful_step_count=20,
+            ),
         )

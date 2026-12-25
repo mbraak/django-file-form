@@ -33,6 +33,7 @@ from django_file_form.tus.utils import (
 from django_file_form.tus.views import parse_non_negative_int, parse_upload_metadata
 from django_file_form.uploaded_file import PlaceholderUploadedFile
 from django_file_form.widgets.form_data import FormData, parse_uploads
+from django_file_form_example.tests.utils.property_testing import get_max_examples
 from django_file_form_example.tests.utils.test_utils import remove_test_files
 
 CACHE_KEYS = ["expires", "file_size", "filename", "metadata", "offset"]
@@ -404,5 +405,7 @@ class TusUploadTests(TestCase):
     def test_random_requests(self):
         run_state_machine_as_test(
             TusUploadMachine,
-            settings=settings(deadline=None, max_examples=50, stateful_step_count=20),
+            settings=settings(
+                deadline=None, max_examples=get_max_examples(50), stateful_step_count=20
+            ),
         )
