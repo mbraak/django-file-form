@@ -237,17 +237,17 @@ def start_upload(request: HttpRequest) -> HttpResponse:
 @require_http_methods(["DELETE", "HEAD", "OPTIONS", "PATCH"])
 @handle_options
 @permission_required
-def handle_upload(request: HttpRequest, resource_id: str) -> HttpResponse:
+def handle_upload(request: HttpRequest, resource_id: uuid.UUID) -> HttpResponse:
     error_response = check_tus_resumable(request)
     if error_response:
         return error_response
 
     if request.method == "DELETE":
-        return cancel_upload(resource_id)
+        return cancel_upload(str(resource_id))
     if request.method == "HEAD":
-        return upload_info(resource_id)
+        return upload_info(str(resource_id))
     else:  # PATCH; OPTIONS is handled by handle_options and other methods are rejected
-        return upload_part(request, resource_id)
+        return upload_part(request, str(resource_id))
 
 
 def upload_info(resource_id: str) -> HttpResponse:
@@ -429,18 +429,22 @@ def cancel_upload(resource_id: str) -> HttpResponse:
 
 
 def delete_upload(resource_id: str) -> HttpResponse:
+    # Only delete the file of a known upload, because the directory can also contain
+    # other files. An unfinished upload is in the cache; a finished upload has a record.
+    if cache.get(f"tus-uploads/{resource_id}/offset") is not None:
+        upload_file_path = to_path(safe_join(get_upload_path(), resource_id))
+        upload_file_path.unlink(missing_ok=True)
+
     remove_resource_from_cache(resource_id)
-
-    upload_file_path = to_path(safe_join(get_upload_path(), resource_id))
-
-    if upload_file_path.exists():
-        upload_file_path.unlink()
 
     uploaded_file = TemporaryUploadedFile.objects.try_get(file_id=resource_id)
 
     if uploaded_file:
+        # This also deletes the file
         uploaded_file.delete()
 
+    # The response is the same for an unknown upload, because it can be expired or
+    # already deleted
     response = get_tus_response()
     response.status_code = 204
     return response
