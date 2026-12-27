@@ -62,6 +62,7 @@ const existingFile: InitialExistingFile = {
 const placeholderFile: InitialPlaceholderFile = {
   id: "placeholder-id-1",
   name: "placeholder.txt",
+  signature: "signature1",
   size: 2048,
   type: "placeholder"
 };
@@ -165,6 +166,12 @@ describe("PlaceholderFile", () => {
 
     expect(upload.name).toBe("placeholder.txt");
     expect(upload.getId()).toBeUndefined();
+  });
+
+  test("keeps the signature in the initial file", () => {
+    expect(create(placeholderFile).getInitialFile()).toStrictEqual(
+      placeholderFile
+    );
   });
 
   test("deletes without a request", async () => {

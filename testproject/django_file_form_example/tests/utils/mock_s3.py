@@ -7,7 +7,7 @@ import boto3
 from django.test import override_settings
 from moto import mock_aws
 
-from django_file_form.s3_multipart.signature import sign_s3_file
+from django_file_form.signature import sign_s3_file
 
 BUCKET_NAME = "bucket1"
 REGION_NAME = "eu-west-1"

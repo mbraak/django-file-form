@@ -4,6 +4,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.test import TestCase
 
+from django_file_form.signature import sign_placeholder
 from django_file_form.uploaded_file import (
     PlaceholderUploadedFile,
     S3UploadedFileWithId,
@@ -39,6 +40,7 @@ class UploadedFileTests(TestCase):
             {
                 "id": "id1",
                 "name": "placeholder1.txt",
+                "signature": sign_placeholder("id1", "placeholder1.txt", 1024),
                 "size": 1024,
                 "type": "placeholder",
             },
@@ -48,7 +50,7 @@ class UploadedFileTests(TestCase):
         placeholder1 = PlaceholderUploadedFile(name="placeholder1.txt", size=1)
         placeholder2 = PlaceholderUploadedFile(name="placeholder1.txt", size=1)
 
-        self.assertRegex(placeholder1.file_id, r"^[0-9a-f]{32}$")
+        self.assertRegex(str(placeholder1.file_id), r"^[0-9a-f]{32}$")
         self.assertNotEqual(placeholder1.file_id, placeholder2.file_id)
 
     def test_placeholder_without_size(self):
