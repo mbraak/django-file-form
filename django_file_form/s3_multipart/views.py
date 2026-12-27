@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from django_file_form.django_util import P, View, permission_required
 from django_file_form.signature import sign_s3_file
 
-from .utils import file_form_upload_dir, get_available_name, get_storage
+from .utils import create_key, get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -156,16 +156,7 @@ def create_upload(request: HttpRequest) -> JsonResponse:
     storage = get_storage()
     client = storage.connection.meta.client
     bucket_name = storage.bucket_name
-    filename = json_body["filename"]
-    s3_upload_dir = json_body["s3UploadDir"]
-    key = get_available_name(
-        client,
-        bucket_name,
-        file_form_upload_dir()
-        + ("/" + s3_upload_dir if s3_upload_dir else "")
-        + "/"
-        + filename,
-    )
+    key = create_key(json_body["filename"], json_body["s3UploadDir"])
     content_type = json_body["contentType"]
     response = client.create_multipart_upload(
         Bucket=bucket_name,

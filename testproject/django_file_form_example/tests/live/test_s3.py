@@ -121,8 +121,9 @@ class S3TestCase(BaseLiveTestCase):
         page.assert_page_contains_text("0 bytes")
 
         [file_in_bucket] = self.bucket.objects.all()
-        self.assertEqual(
-            file_in_bucket.key, f"temp_uploads/s3_example/{temp_file.base_name()}"
+        self.assertRegex(
+            file_in_bucket.key,
+            rf"^temp_uploads/s3_example/\w+/{temp_file.base_name()}$",
         )
         self.assertEqual(file_in_bucket.size, 0)
 
@@ -143,8 +144,9 @@ class S3TestCase(BaseLiveTestCase):
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
-        self.assertEqual(
-            files_in_bucket[0].key, f"temp_uploads/s3_example/{temp_file.base_name()}"
+        self.assertRegex(
+            files_in_bucket[0].key,
+            rf"^temp_uploads/s3_example/\w+/{temp_file.base_name()}$",
         )
 
         page.submit()
@@ -244,8 +246,9 @@ class S3TestCase(BaseLiveTestCase):
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
-        self.assertEqual(
-            files_in_bucket[0].key, f"temp_uploads/s3_example/{temp_file.base_name()}"
+        self.assertRegex(
+            files_in_bucket[0].key,
+            rf"^temp_uploads/s3_example/\w+/{temp_file.base_name()}$",
         )
 
         temp_file.named_temporary_file.write(b"test-test-test")
@@ -316,9 +319,9 @@ class S3TestCase(BaseLiveTestCase):
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
-        self.assertEqual(
+        self.assertRegex(
             files_in_bucket[0].key,
-            f"temp_uploads/s3_placeholder_example/{temp_file.base_name()}",
+            rf"^temp_uploads/s3_placeholder_example/\w+/{temp_file.base_name()}$",
         )
 
         page.submit()
