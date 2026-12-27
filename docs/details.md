@@ -135,6 +135,50 @@ When an upload is completed, the server signs the key and the `ETag` of the file
 in the bucket by changing the key in the form. A file without a valid signature gives the same
 `file_not_found` error.
 
+### Clean up unused files in S3
+
+The `delete_unused_files` command doesn't delete files that are uploaded directly to S3. Use a
+[lifecycle configuration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)
+on the bucket instead:
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "abort-incomplete-uploads",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "temp_uploads/" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
+      "ID": "delete-unused-files",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "temp_uploads/" },
+      "Expiration": { "Days": 2 }
+    }
+  ]
+}
+```
+
+- Change `temp_uploads/` to your `FILE_FORM_UPLOAD_DIR`, including the slash at the end.
+- The first rule deletes the parts of uploads that are never completed. You don't see these parts in
+  the list of files, but you do pay for them. `FILE_FORM_MAX_UPLOAD_SIZE` doesn't limit them,
+  because the real size is only checked when an upload is completed.
+- The second rule deletes uploaded files; for example, when the form is never submitted. **Only use
+  this rule if your code copies or moves the files to another directory when the form is saved.**
+  Otherwise, it also deletes the files that you want to keep.
+
+You can add the rules in the S3 console, or save the configuration as `lifecycle.json` and use the
+AWS command line. This command replaces all existing lifecycle rules of the bucket, so check those first:
+
+```shell
+aws s3api get-bucket-lifecycle-configuration --bucket my-bucket
+aws s3api put-bucket-lifecycle-configuration --bucket my-bucket \
+  --lifecycle-configuration file://lifecycle.json
+```
+
+Other S3 compatible storages can support different rules; see their documentation.
+
 ## Accept attribute
 
 You can add an accept attribute to the file input using the `accept` parameter on `UploadedFileField`:
