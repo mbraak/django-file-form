@@ -150,7 +150,8 @@ def checksum_matches(upload_checksum: str, chunk: bytes) -> bool:
     algorithm, _, encoded_digest = upload_checksum.strip().partition(" ")
 
     if algorithm not in tus_checksum_algorithms:
-        raise InvalidChecksumHeader(f"Unsupported checksum algorithm: {algorithm}")
+        # Escape the value, because this message is used in the log and in the response
+        raise InvalidChecksumHeader(f"Unsupported checksum algorithm: {algorithm!r}")
 
     chunk_hash = hashlib.new(algorithm, chunk)
 

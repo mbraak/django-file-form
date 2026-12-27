@@ -46,6 +46,58 @@ class ViewTests(TestCase):
     def test_post(self):
         self.do_post(Client())
 
+    def test_log_does_not_have_metadata(self):
+        client = Client()
+
+        with self.assertLogs("django_file_form.tus.views", level="INFO") as logs:
+            resource_id = self.do_post(
+                client,
+                upload_length=3,
+                metadata={
+                    "filename": "private\nfake line",
+                    "formId": "secret-form",
+                    "fieldName": "field\nfake line",
+                },
+            )
+            self.do_patch(client, resource_id, b"abc", offset=0)
+
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            [
+                f"TUS post resource_id={resource_id} Upload-Length=3",
+                f"TUS patch resource_id={resource_id} offset=0",
+            ],
+        )
+
+    def test_log_escapes_headers(self):
+        client = Client()
+        resource_id = self.do_post(client)
+        value = "a\n\x1b\x85fake-line"
+
+        with self.assertLogs("django_file_form.tus.views", level="INFO") as logs:
+            client.post("/upload/", HTTP_TUS_RESUMABLE=value)
+            client.post(
+                "/upload/", HTTP_TUS_RESUMABLE="1.0.0", HTTP_UPLOAD_LENGTH=value
+            )
+            client.patch(
+                f"/upload/{resource_id}",
+                HTTP_TUS_RESUMABLE="1.0.0",
+                CONTENT_TYPE=value,
+            )
+            self.do_patch(client, resource_id, b"abc", offset=value)
+            response = self.do_patch(
+                client, resource_id, b"abc", offset=0, HTTP_UPLOAD_CHECKSUM=value
+            )
+
+        self.assertEqual(response.status_code, 400)
+
+        self.assertEqual(len(logs.records), 5)
+
+        for record in logs.records:
+            message = record.getMessage()
+            self.assertTrue(message.isprintable(), message)
+            self.assertIn("fake-line", message)
+
     def test_post_without_tus_resumable(self):
         with self.assertLogs("django_file_form.tus.views", level="WARNING"):
             response = Client().post("/upload/", HTTP_UPLOAD_LENGTH="6")
@@ -492,7 +544,7 @@ class ViewTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
-            response.reason_phrase, "Unsupported checksum algorithm: sha3_256"
+            response.reason_phrase, "Unsupported checksum algorithm: 'sha3_256'"
         )
         self.assertEqual(cache.get(f"tus-uploads/{resource_id}/offset"), 0)
 

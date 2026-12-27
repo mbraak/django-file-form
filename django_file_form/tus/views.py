@@ -26,6 +26,9 @@ from .utils import (
     tus_api_version_supported,
 )
 
+# Don't log the metadata of an upload: the filename can have private data, and the form id
+# gives access to the uploaded files. Log other data from the request with !r; that escapes
+# newlines and control characters, so a user can't add fake lines to the log.
 logger = logging.getLogger(__name__)
 
 # Seconds a delete request waits for a lock held by a patch request
@@ -48,7 +51,7 @@ def check_tus_resumable(request: HttpRequest) -> HttpResponse | None:
     if tus_resumable in tus_api_version_supported:
         return None
 
-    logger.warning(f"TUS request with unsupported Tus-Resumable={tus_resumable}")
+    logger.warning(f"TUS request with unsupported Tus-Resumable={tus_resumable!r}")
     response = get_tus_response()
     response.status_code = 412  # HTTP 412 Precondition Failed
     response.reason_phrase = "Unsupported tus version"
@@ -145,14 +148,12 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Invalid Upload-Metadata"
         return response
 
-    logger.info(f"TUS post metadata={metadata}")
-
     upload_length = request.META.get("HTTP_UPLOAD_LENGTH", "")
     file_size = parse_non_negative_int(upload_length)
 
     # The length is required; deferring the length is not supported
     if file_size is None:
-        logger.info(f"TUS post invalid Upload-Length={upload_length}")
+        logger.info(f"TUS post invalid Upload-Length={upload_length!r}")
         response.status_code = 400
         response.reason_phrase = "Missing or invalid Upload-Length"
         return response
@@ -190,6 +191,7 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         return response
 
     resource_id = str(uuid.uuid4())
+    logger.info(f"TUS post resource_id={resource_id} Upload-Length={file_size}")
 
     # The upload expires when its data is removed from the cache
     expires = time.time() + conf.CACHE_TIMEOUT
@@ -273,7 +275,7 @@ def upload_info(resource_id: str) -> HttpResponse:
 def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
     if request.content_type != "application/offset+octet-stream":
         logger.info(
-            f"TUS patch resource_id={resource_id} unsupported Content-Type={request.content_type}"
+            f"TUS patch resource_id={resource_id} unsupported Content-Type={request.content_type!r}"
         )
         response = get_tus_response()
         response.status_code = 415  # HTTP 415 Unsupported Media Type
@@ -286,7 +288,7 @@ def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
 
     if file_offset is None:
         logger.info(
-            f"TUS patch resource_id={resource_id} invalid Upload-Offset={upload_offset}"
+            f"TUS patch resource_id={resource_id} invalid Upload-Offset={upload_offset!r}"
         )
         response = get_tus_response()
         response.status_code = 400
@@ -368,9 +370,7 @@ def write_chunk(resource_id: str, file_offset: int, chunk: bytes) -> HttpRespons
         response.status_code = 413  # HTTP 413 Content Too Large
         return response
 
-    logger.info(
-        f"TUS patch resource_id={resource_id} filename={filename} metadata={metadata} offset={offset} upload_file_path={upload_file_path}"
-    )
+    logger.info(f"TUS patch resource_id={resource_id} offset={offset}")
 
     try:
         with upload_file_path.open("r+b") as file:

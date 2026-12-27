@@ -5,6 +5,7 @@
 - Security fix for S3 uploads: the form only accepts files that were uploaded through django-file-form. Before, a user could submit the key of any file in the bucket and the form would open it.
 - Security fix for placeholders: the form isn't valid if a user changes a placeholder or adds a new one. Before, a user could submit a placeholder with any name and ID.
 - Security fix for tus uploads: a delete request only deletes the file of an upload. Before, a user could delete any file in the `FILE_FORM_UPLOAD_DIR` directory by its name.
+- Security fix for tus uploads: don't log the filename and the form ID. Before, a user could add fake lines to the log with a newline in the filename.
 - For the S3 and placeholder fixes: if you serve the JavaScript file yourself, or cache it, make sure that it's updated together with the Python package.
 - Drop support for Python 3.10.
 - Add the `get_removed_files` method to `FileFormMixin`, which returns the existing files that the user removed. See [Model forms](model_forms.md). This adds a hidden `<field>-shown` input for each `MultipleUploadedFileField`.
