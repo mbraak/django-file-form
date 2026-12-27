@@ -2,6 +2,7 @@ import base64
 import hashlib
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -29,6 +30,10 @@ def encode_metadata(**metadata):
 def encode_checksum(algorithm, data):
     digest = hashlib.new(algorithm, data).digest()
     return f"{algorithm} {base64.b64encode(digest).decode('ascii')}"
+
+
+# A valid id of an upload that does not exist
+UNKNOWN_ID = "00000000-0000-4000-8000-000000000000"
 
 
 class ViewTests(TestCase):
@@ -285,7 +290,7 @@ class ViewTests(TestCase):
         self.assertEqual(response["Upload-Length"], "6")
 
     def test_head_with_unknown_resource_id(self):
-        response = Client().head("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0")
+        response = Client().head(f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0")
         self.assertEqual(response.status_code, 404)
 
     def test_upload_in_one_patch(self):
@@ -371,7 +376,7 @@ class ViewTests(TestCase):
         # The offset is based on the bytes received, not on the Content-Length header
         del request.META["CONTENT_LENGTH"]
 
-        response = handle_upload(request, resource_id)
+        response = handle_upload(request, uuid.UUID(resource_id))
 
         self.assertEqual(response.status_code, 204)
         self.assertEqual(response["Upload-Offset"], "3")
@@ -829,7 +834,7 @@ class ViewTests(TestCase):
         self.assertEqual(cache.get(f"tus-uploads/{resource_id}/offset"), 0)
 
     def test_patch_with_unknown_resource_id(self):
-        response = self.do_patch(Client(), "unknown", b"abc", offset=0)
+        response = self.do_patch(Client(), UNKNOWN_ID, b"abc", offset=0)
         self.assertEqual(response.status_code, 410)
 
     def test_post_without_filename(self):
@@ -1015,8 +1020,22 @@ class ViewTests(TestCase):
         self.assertFalse(get_upload_path().joinpath(resource_id).exists())
 
     def test_delete_with_unknown_resource_id(self):
-        response = Client().delete("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0")
+        response = Client().delete(f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0")
         self.assertEqual(response.status_code, 204)
+
+    def test_delete_does_not_delete_other_files(self):
+        for filename, status_code in [("other.txt", 404), (UNKNOWN_ID, 204)]:
+            with self.subTest(filename=filename):
+                path = get_upload_path().joinpath(filename)
+                path.write_bytes(b"abc")
+                self.addCleanup(path.unlink, missing_ok=True)
+
+                response = Client().delete(
+                    f"/upload/{filename}", HTTP_TUS_RESUMABLE="1.0.0"
+                )
+
+                self.assertEqual(response.status_code, status_code)
+                self.assertEqual(path.read_bytes(), b"abc")
 
     def test_delete_releases_lock(self):
         client = Client()
@@ -1075,12 +1094,12 @@ class ViewTests(TestCase):
         self.assertEqual(cache.get(lock_key), "patch-request")
 
     def test_unsupported_method(self):
-        response = Client().get("/upload/unknown")
+        response = Client().get(f"/upload/{UNKNOWN_ID}")
         self.assertEqual(response.status_code, 405)
 
     def test_options(self):
         # An OPTIONS request doesn't need a Tus-Resumable header
-        for url in ["/upload/", "/upload/unknown"]:
+        for url in ["/upload/", f"/upload/{UNKNOWN_ID}"]:
             with self.subTest(url=url):
                 response = Client().options(url)
 
@@ -1166,12 +1185,15 @@ class ViewTests(TestCase):
 
         # A HEAD response has no body
         self.assertEqual(
-            client.head("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0").status_code, 403
+            client.head(
+                f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0"
+            ).status_code,
+            403,
         )
 
         for response in [
-            client.delete("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0"),
-            self.do_patch(client, "unknown", b"abc", offset=0),
+            client.delete(f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0"),
+            self.do_patch(client, UNKNOWN_ID, b"abc", offset=0),
         ]:
             self.assertEqual(response.status_code, 403)
             self.assertEqual(response.json(), {"status": "permission denied"})
@@ -1179,7 +1201,7 @@ class ViewTests(TestCase):
     @override_settings(FILE_FORM_MUST_LOGIN=True)
     def test_must_login_does_not_change_unsupported_method(self):
         self.assertEqual(Client().get("/upload/").status_code, 405)
-        self.assertEqual(Client().get("/upload/unknown").status_code, 405)
+        self.assertEqual(Client().get(f"/upload/{UNKNOWN_ID}").status_code, 405)
 
     @override_settings(FILE_FORM_MUST_LOGIN=True)
     def test_upload_when_logged_in(self):
