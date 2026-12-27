@@ -1,4 +1,5 @@
 import os
+import re
 
 from django.utils.crypto import get_random_string
 from storages.backends.s3boto3 import S3Boto3Storage
@@ -48,6 +49,46 @@ def get_storage() -> S3Boto3Storage:
     return S3Boto3Storage(
         bucket_name=get_bucket_name(), endpoint_url=get_endpoint_url()
     )
+
+
+DEFAULT_CONTENT_TYPE = "application/octet-stream"
+
+# A browser can run scripts in a file with one of these types, or guess the type from the
+# content of the file
+UNSAFE_CONTENT_TYPE = re.compile(
+    r"""
+    text/(html|xml|xsl)
+    | application/xml
+    | .*\+xml                          # for example, image/svg+xml
+    | .*/.*(javascript|ecmascript|jscript|livescript).*
+    | multipart/.*
+    | (unknown|application)/unknown
+    """,
+    re.VERBOSE,
+)
+
+
+def get_safe_content_type(content_type: str) -> str:
+    """
+    Return the content type for an uploaded file. The type comes from the browser, so a
+    user could upload a web page with scripts. That is a risk if the files in the bucket
+    are served from a trusted domain.
+
+    The result has no parameters, such as the charset.
+    """
+    media_type = content_type.partition(";")[0].strip().lower()
+
+    # Browsers also guess the type if it's invalid. A comma isn't allowed, because
+    # browsers can use the last type of a list.
+    if not re.fullmatch(
+        r"[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*", media_type
+    ):
+        return DEFAULT_CONTENT_TYPE
+
+    if UNSAFE_CONTENT_TYPE.fullmatch(media_type):
+        return DEFAULT_CONTENT_TYPE
+
+    return media_type
 
 
 def create_key(filename: str, s3_upload_dir: str | None) -> str:

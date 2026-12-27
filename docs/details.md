@@ -135,6 +135,16 @@ When an upload is completed, the server signs the key and the `ETag` of the file
 in the bucket by changing the key in the form. A file without a valid signature gives the same
 `file_not_found` error.
 
+### Content type
+
+The browser sends the content type of the file. For types that can contain scripts, such as HTML, SVG
+and XML, the file is stored in S3 as `application/octet-stream`. Browsers then download the file
+instead of opening it. This also applies to missing or invalid types.
+
+This only applies to the uploaded file in `FILE_FORM_UPLOAD_DIR`. If you save the file to another
+storage, that storage sets the content type; for example, based on the file extension. So check the
+type of the files yourself if you serve them from a trusted domain.
+
 ### Clean up unused files in S3
 
 The `delete_unused_files` command doesn't delete files that are uploaded directly to S3. Use a

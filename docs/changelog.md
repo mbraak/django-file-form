@@ -11,6 +11,7 @@
 - Drop support for Python 3.10.
 - Add the `get_removed_files` method to `FileFormMixin`, which returns the existing files that the user removed. See [Model forms](model_forms.md). This adds a hidden `<field>-shown` input for each `MultipleUploadedFileField`.
 - Add the `max_files` parameter to `MultipleUploadedFileField`, for the maximum number of files. See [Details](details.md#maximum-number-of-files).
+- S3 uploads: store files that can contain scripts, such as HTML and SVG, with the content type `application/octet-stream`. The content type no longer has parameters, such as the charset.
 - The `FILE_FORM_MAX_UPLOAD_SIZE` setting now also applies to uploads to S3.
 - Support dark mode, and improve the contrast of the error messages.
 - Translate the texts of the upload widget to the language of the user, instead of the default language of the project.
