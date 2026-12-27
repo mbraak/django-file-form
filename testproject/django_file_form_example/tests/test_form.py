@@ -1,9 +1,11 @@
 import json
 from typing import Any
+from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.signing import Signer
 from django.forms import CharField, Form
 from django.forms.widgets import FILE_INPUT_CONTRADICTION
 from django.test import TestCase, override_settings
@@ -13,10 +15,15 @@ from django.utils.translation import override
 from django_file_form.fields import MultipleUploadedFileField, UploadedFileField
 from django_file_form.forms import FileFormMixin
 from django_file_form.models import TemporaryUploadedFile
+from django_file_form.signature import sign_placeholder
 from django_file_form.uploaded_file import PlaceholderUploadedFile, UploadedTusFile
 from django_file_form.widgets import UploadWidget
 from django_file_form_example.models import Example, Example2, ExampleFile
-from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
+from django_file_form_example.tests.utils.mock_s3 import (
+    BUCKET_NAME,
+    MockS3Mixin,
+    sign_content,
+)
 from django_file_form_example.tests.utils.test_utils import (
     get_random_id,
     read_file,
@@ -82,6 +89,98 @@ class FormTests(TestCase):
             [file.name for file in form.cleaned_data["attachments"]],
             ["placeholder1.txt"],
         )
+
+
+class MaxFilesTests(TestCase):
+    message = "Too many files. The maximum number of files is 2."
+
+    def setUp(self):
+        super().setUp()
+
+        self.existing = [
+            ExampleFile(input_file=f"example/{i}.txt").input_file for i in range(3)
+        ]
+        self.placeholders = [
+            PlaceholderUploadedFile(f"{i}.txt", size=1) for i in range(3)
+        ]
+        self.new = [SimpleUploadedFile(f"new{i}.txt", b"abc") for i in range(3)]
+
+    def assert_too_many_files(self, field, data, initial=None):
+        with self.assertRaises(ValidationError) as cm:
+            field.clean(data, initial)
+
+        self.assertEqual(cm.exception.messages, [self.message])
+        self.assertEqual(cm.exception.code, "too_many_files")
+
+    def test_new_files(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        self.assertEqual(field.clean(self.new[:2]), self.new[:2])
+        self.assert_too_many_files(field, self.new)
+
+    def test_counts_existing_files_and_placeholders(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        self.assertEqual(len(field.clean(self.new[:1], self.existing[:1])), 2)
+        self.assert_too_many_files(field, self.new[:1], self.existing[:2])
+        self.assert_too_many_files(field, self.placeholders[:2] + self.new[:1])
+
+    def test_too_many_existing_files(self):
+        """The form can be saved if the user doesn't add files"""
+        field = MultipleUploadedFileField(max_files=2)
+
+        self.assertEqual(field.clean([], self.existing), self.existing)
+        self.assertEqual(field.clean(self.placeholders), self.placeholders)
+
+    def test_without_maximum(self):
+        self.assertEqual(MultipleUploadedFileField().clean(self.new), self.new)
+
+    def test_no_files(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        with self.assertRaisesMessage(ValidationError, "This field is required."):
+            field.clean([])
+
+    def test_custom_message(self):
+        field = MultipleUploadedFileField(
+            max_files=2, error_messages={"too_many_files": "Max {max}!"}
+        )
+
+        with self.assertRaisesMessage(ValidationError, "Max 2!"):
+            field.clean(self.new)
+
+    def test_translations(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        for language in ["de", "es", "fi", "fr", "nl"]:
+            with (
+                self.subTest(language=language),
+                override(language),
+                self.assertRaises(ValidationError) as cm,
+            ):
+                field.clean(self.new)
+
+            [message] = cm.exception.messages
+            self.assertIn("2", message)
+            self.assertNotEqual(message, self.message)
+
+    def test_form_with_tus_uploads(self):
+        class MaxFilesForm(FileFormMixin, Form):
+            attachments = MultipleUploadedFileField(max_files=2)
+
+        self.addCleanup(remove_test_files)
+
+        for i in range(3):
+            create_temporary_uploaded_file("form1", "attachments", f"{i}.txt", b"abc")
+
+        form = MaxFilesForm(data={"form_id": "form1"})
+        self.assertEqual(form.errors, {"attachments": [self.message]})
+
+        # The user removes a file and submits the form again
+        TemporaryUploadedFile.objects.all()[0].delete()
+
+        form = MaxFilesForm(data={"form_id": "form1"})
+        self.assertTrue(form.is_valid())
 
 
 class S3TestForm(TestForm):
@@ -195,6 +294,27 @@ class GetRemovedFilesTests(TestCase):
         form = self.submit(self.open_page(), keep=[])
 
         self.assertEqual(self.get_removed(form), [self.two])
+
+    def test_kept_file_missing_from_storage(self):
+        page = self.open_page()
+        self.one.input_file.storage.delete(self.one.input_file.name)
+
+        form = self.submit(page, keep=[self.one])
+
+        self.assertEqual(
+            [f.instance for f in form.cleaned_data["attachments"]], [self.one]
+        )
+        self.assertEqual(self.get_removed(form), [self.two])
+
+    def test_kept_empty_file(self):
+        self.one.input_file.save("empty.txt", ContentFile(b""))
+        self.addCleanup(self.one.input_file.storage.delete, str(self.one.input_file))
+
+        form = self.submit(self.open_page(), keep=[self.one])
+
+        self.assertEqual(
+            [f.instance for f in form.cleaned_data["attachments"]], [self.one]
+        )
 
     def test_new_files_and_placeholders(self):
         form_id = get_random_id()
@@ -463,6 +583,7 @@ class FileFormMixinTests(TestCase):
                             "type": "placeholder",
                             "id": "id1",
                             "name": "placeholder1.txt",
+                            "signature": sign_placeholder("id1", "placeholder1.txt", 3),
                             "size": 3,
                         }
                     ]
@@ -490,6 +611,7 @@ class FileFormMixinTests(TestCase):
                 {
                     "id": "id1",
                     "name": "placeholder1.txt",
+                    "signature": sign_placeholder("id1", "placeholder1.txt", 3),
                     "size": 3,
                     "type": "placeholder",
                 }
@@ -514,6 +636,7 @@ class FileFormMixinTests(TestCase):
                 {
                     "id": "id1",
                     "name": "placeholder1.txt",
+                    "signature": sign_placeholder("id1", "placeholder1.txt", 3),
                     "size": 3,
                     "type": "placeholder",
                 }
@@ -649,13 +772,93 @@ class MaxUploadSizeTests(TestCase):
 
 
 def s3_upload(filename):
+    key = f"temp_uploads/dir1/{filename}"
+
     return {
         "type": "s3",
         "id": filename,
-        "name": f"temp_uploads/dir1/{filename}",
+        "name": key,
         "original_name": filename,
+        "signature": sign_content(key, b"abc"),
         "size": 3,
     }
+
+
+class InvalidUploadsTests(TestCase):
+    def test_invalid_uploads(self):
+        """The form isn't valid, so the existing files are not removed"""
+        existing = {"name": "existing.txt", "size": 1, "type": "existing"}
+        initial_file = mock.Mock(spec=PlaceholderUploadedFile)
+        initial_file.name = "existing.txt"
+        initial_file.metadata = None
+        initial_file.get_initial_data.return_value = existing
+
+        for field_name, initial in [
+            ("main_notebook", initial_file),
+            ("attachments", [initial_file]),
+        ]:
+            for uploads in ["{", "1", "[1]", "[{}]", '[{"type": "placeholder"}]']:
+                with self.subTest(field_name=field_name, uploads=uploads):
+                    form = TestForm(
+                        data={f"{field_name}-uploads": uploads},
+                        initial={field_name: initial},
+                    )
+
+                    self.assertFalse(form.is_valid())
+                    self.assertTrue(form.has_error(f"{field_name}-uploads", "invalid"))
+                    # The page has the existing files when it's rendered again
+                    self.assertEqual(
+                        json.loads(form[f"{field_name}-uploads"].value()), [existing]
+                    )
+                    self.assertIn("Enter a valid JSON.", form.as_p())
+
+
+class PlaceholderTests(TestCase):
+    def create_form(self, uploads):
+        return TestForm(
+            data={"attachments-uploads": json.dumps(uploads)},
+            initial={"attachments": self.placeholders},
+        )
+
+    def setUp(self):
+        super().setUp()
+
+        self.placeholders = [
+            # The id can be the primary key of a model
+            PlaceholderUploadedFile("a.txt", file_id=1, size=3),
+            PlaceholderUploadedFile("b.txt", file_id="id2", size=4),
+        ]
+        self.uploads = [p.get_initial_data() for p in self.placeholders]
+
+    def test_unchanged_placeholders(self):
+        form = self.create_form(self.uploads)
+
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_forged_placeholder(self):
+        [upload, other] = self.uploads
+        without_signature = {k: v for k, v in upload.items() if k != "signature"}
+
+        for forged in [
+            {**upload, "name": "/etc/passwd"},
+            {**upload, "id": 2},
+            {**upload, "size": 1},
+            {**upload, "signature": other["signature"]},
+            {**upload, "signature": ""},
+            {**upload, "signature": None},
+            {**upload, "signature": "abc:\ud800"},
+            {**upload, "signature": sign_content("a.txt", b"abc")},
+            without_signature,
+        ]:
+            with self.subTest(forged=forged):
+                form = self.create_form([forged, other])
+
+                self.assertFalse(form.is_valid())
+                self.assertTrue(form.has_error("attachments-uploads", "invalid"))
+                # The original files are still there when the form is rendered again
+                self.assertEqual(
+                    json.loads(form["attachments-uploads"].value()), self.uploads
+                )
 
 
 class MissingS3FileTests(MockS3Mixin, TestCase):
@@ -717,6 +920,45 @@ class MissingS3FileTests(MockS3Mixin, TestCase):
         self.assertEqual(
             json.loads(form["main_notebook-uploads"].value()), [s3_upload("found.txt")]
         )
+
+    def test_invalid_signature(self):
+        """A user can't get a file by submitting its key"""
+        self.s3.put_object(Bucket=BUCKET_NAME, Key="private/secret.txt", Body=b"abc")
+        found = s3_upload("found.txt")
+        secret = {**found, "name": "private/secret.txt"}
+        without_signature = {k: v for k, v in secret.items() if k != "signature"}
+
+        for upload in [
+            # The signature of another file
+            secret,
+            without_signature,
+            {**secret, "signature": ""},
+            {**secret, "signature": None},
+            {**secret, "signature": ["abc"]},
+            {**secret, "signature": "abc:def"},
+            {**secret, "signature": "abc:\ud800"},
+            {**secret, "signature": Signer().sign_object({"key": secret["name"]})},
+        ]:
+            with (
+                self.subTest(upload=upload),
+                mock.patch(
+                    "django_file_form.widgets.form_data.S3UploadedFileWithId"
+                ) as s3_file,
+            ):
+                form = self.create_form(main_notebook=[upload])
+
+                self.assertTrue(form.has_error("main_notebook", "file_not_found"))
+                self.assertEqual(form["main_notebook-uploads"].value(), "[]")
+                # The bucket isn't used
+                s3_file.assert_not_called()
+
+    def test_signature_of_previous_file_with_the_same_key(self):
+        upload = s3_upload("found.txt")
+        self.s3.put_object(Bucket=BUCKET_NAME, Key=upload["name"], Body=b"other user")
+
+        form = self.create_form(main_notebook=[upload])
+
+        self.assertTrue(form.has_error("main_notebook", "file_not_found"))
 
     def test_changed_data_after_the_file_is_deleted(self):
         """The Django admin uses changed_data after the form is saved"""

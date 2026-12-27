@@ -26,10 +26,20 @@ from .utils import (
     tus_api_version_supported,
 )
 
+# Don't log the metadata of an upload: the filename can have private data, and the form id
+# gives access to the uploaded files. Log other data from the request with !r; that escapes
+# newlines and control characters, so a user can't add fake lines to the log.
 logger = logging.getLogger(__name__)
 
 # Seconds a delete request waits for a lock held by a patch request
 DELETE_LOCK_WAIT = 5
+
+# Maximum lengths of the Upload-Metadata values that are saved in a TemporaryUploadedFile
+METADATA_MAX_LENGTHS = {
+    "fieldName": TemporaryUploadedFile._meta.get_field("field_name").max_length,
+    "filename": TemporaryUploadedFile._meta.get_field("original_filename").max_length,
+    "formId": TemporaryUploadedFile._meta.get_field("form_id").max_length,
+}
 
 
 def check_tus_resumable(request: HttpRequest) -> HttpResponse | None:
@@ -41,7 +51,7 @@ def check_tus_resumable(request: HttpRequest) -> HttpResponse | None:
     if tus_resumable in tus_api_version_supported:
         return None
 
-    logger.warning(f"TUS request with unsupported Tus-Resumable={tus_resumable}")
+    logger.warning(f"TUS request with unsupported Tus-Resumable={tus_resumable!r}")
     response = get_tus_response()
     response.status_code = 412  # HTTP 412 Precondition Failed
     response.reason_phrase = "Unsupported tus version"
@@ -82,9 +92,42 @@ def parse_upload_metadata(upload_metadata: str) -> UploadMetadata:
             # The value is optional, e.g. "is_confidential"
             key, _, value = kv.partition(" ")
             # binascii.Error and UnicodeDecodeError are subclasses of ValueError
-            metadata[key] = base64.b64decode(value).decode("utf-8")
+            metadata[key] = base64.b64decode(value, validate=True).decode("utf-8")
 
     return metadata
+
+
+def get_metadata_error(metadata: UploadMetadata) -> str | None:
+    """
+    Return an error message if a value can't be saved in a TemporaryUploadedFile
+    """
+    for key, max_length in METADATA_MAX_LENGTHS.items():
+        value = metadata.get(key, "")
+
+        if max_length is not None and len(value) > max_length:
+            return f"{key} in Upload-Metadata is too long"
+
+        # PostgreSQL can't save a NUL character
+        if "\0" in value:
+            return f"Invalid {key} in Upload-Metadata"
+
+    return None
+
+
+def parse_non_negative_int(value: str) -> int | None:
+    """
+    Parse the value of an Upload-Length or Upload-Offset header. Returns None if it
+    isn't a non-negative integer.
+    """
+    # int also accepts values such as "+3", " 3" and "1_000"
+    if not value.isascii() or not value.isdigit():
+        return None
+
+    try:
+        return int(value)
+    except ValueError:
+        # Python limits the number of digits; see sys.set_int_max_str_digits
+        return None
 
 
 @require_http_methods(["OPTIONS", "POST"])
@@ -105,17 +148,12 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Invalid Upload-Metadata"
         return response
 
-    logger.info(f"TUS post metadata={metadata}")
+    upload_length = request.META.get("HTTP_UPLOAD_LENGTH", "")
+    file_size = parse_non_negative_int(upload_length)
 
-    upload_length = request.META.get("HTTP_UPLOAD_LENGTH")
-
-    # The length must be a non-negative integer; deferring the length is not supported
-    if (
-        upload_length is None
-        or not upload_length.isascii()
-        or not upload_length.isdigit()
-    ):
-        logger.info(f"TUS post invalid Upload-Length={upload_length}")
+    # The length is required; deferring the length is not supported
+    if file_size is None:
+        logger.info(f"TUS post invalid Upload-Length={upload_length!r}")
         response.status_code = 400
         response.reason_phrase = "Missing or invalid Upload-Length"
         return response
@@ -127,15 +165,6 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Missing formId in Upload-Metadata"
         return response
 
-    # Check the length now, instead of failing when the record is created after the
-    # whole file has been uploaded
-    form_id_max_length = TemporaryUploadedFile._meta.get_field("form_id").max_length
-    if form_id_max_length is not None and len(metadata["formId"]) > form_id_max_length:
-        logger.info("TUS post formId in Upload-Metadata is too long")
-        response.status_code = 400
-        response.reason_phrase = "formId in Upload-Metadata is too long"
-        return response
-
     # The filename is needed to create the uploaded file record
     if not metadata.get("filename"):
         logger.info("TUS post without filename in Upload-Metadata")
@@ -143,7 +172,14 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         response.reason_phrase = "Missing filename in Upload-Metadata"
         return response
 
-    file_size = int(upload_length)
+    # Check the values now, instead of failing when the record is created after the
+    # whole file has been uploaded
+    metadata_error = get_metadata_error(metadata)
+    if metadata_error:
+        logger.info(f"TUS post {metadata_error}")
+        response.status_code = 400
+        response.reason_phrase = metadata_error
+        return response
 
     max_upload_size = conf.get_max_upload_size()
     if max_upload_size is not None and file_size > max_upload_size:
@@ -155,6 +191,7 @@ def start_upload(request: HttpRequest) -> HttpResponse:
         return response
 
     resource_id = str(uuid.uuid4())
+    logger.info(f"TUS post resource_id={resource_id} Upload-Length={file_size}")
 
     # The upload expires when its data is removed from the cache
     expires = time.time() + conf.CACHE_TIMEOUT
@@ -202,17 +239,17 @@ def start_upload(request: HttpRequest) -> HttpResponse:
 @require_http_methods(["DELETE", "HEAD", "OPTIONS", "PATCH"])
 @handle_options
 @permission_required
-def handle_upload(request: HttpRequest, resource_id: str) -> HttpResponse:
+def handle_upload(request: HttpRequest, resource_id: uuid.UUID) -> HttpResponse:
     error_response = check_tus_resumable(request)
     if error_response:
         return error_response
 
     if request.method == "DELETE":
-        return cancel_upload(resource_id)
+        return cancel_upload(str(resource_id))
     if request.method == "HEAD":
-        return upload_info(resource_id)
+        return upload_info(str(resource_id))
     else:  # PATCH; OPTIONS is handled by handle_options and other methods are rejected
-        return upload_part(request, resource_id)
+        return upload_part(request, str(resource_id))
 
 
 def upload_info(resource_id: str) -> HttpResponse:
@@ -238,7 +275,7 @@ def upload_info(resource_id: str) -> HttpResponse:
 def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
     if request.content_type != "application/offset+octet-stream":
         logger.info(
-            f"TUS patch resource_id={resource_id} unsupported Content-Type={request.content_type}"
+            f"TUS patch resource_id={resource_id} unsupported Content-Type={request.content_type!r}"
         )
         response = get_tus_response()
         response.status_code = 415  # HTTP 415 Unsupported Media Type
@@ -247,16 +284,16 @@ def upload_part(request: HttpRequest, resource_id: str) -> HttpResponse:
     # Without an Upload-Offset header the offset is 0
     upload_offset = request.META.get("HTTP_UPLOAD_OFFSET", "0")
 
-    if not upload_offset.isascii() or not upload_offset.isdigit():
+    file_offset = parse_non_negative_int(upload_offset)
+
+    if file_offset is None:
         logger.info(
-            f"TUS patch resource_id={resource_id} invalid Upload-Offset={upload_offset}"
+            f"TUS patch resource_id={resource_id} invalid Upload-Offset={upload_offset!r}"
         )
         response = get_tus_response()
         response.status_code = 400
         response.reason_phrase = "Invalid Upload-Offset"
         return response
-
-    file_offset = int(upload_offset)
 
     # Read the body before locking, so the lock isn't held while receiving the data
     chunk = request.body
@@ -333,9 +370,7 @@ def write_chunk(resource_id: str, file_offset: int, chunk: bytes) -> HttpRespons
         response.status_code = 413  # HTTP 413 Content Too Large
         return response
 
-    logger.info(
-        f"TUS patch resource_id={resource_id} filename={filename} metadata={metadata} offset={offset} upload_file_path={upload_file_path}"
-    )
+    logger.info(f"TUS patch resource_id={resource_id} offset={offset}")
 
     try:
         with upload_file_path.open("r+b") as file:
@@ -394,18 +429,22 @@ def cancel_upload(resource_id: str) -> HttpResponse:
 
 
 def delete_upload(resource_id: str) -> HttpResponse:
+    # Only delete the file of a known upload, because the directory can also contain
+    # other files. An unfinished upload is in the cache; a finished upload has a record.
+    if cache.get(f"tus-uploads/{resource_id}/offset") is not None:
+        upload_file_path = to_path(safe_join(get_upload_path(), resource_id))
+        upload_file_path.unlink(missing_ok=True)
+
     remove_resource_from_cache(resource_id)
-
-    upload_file_path = to_path(safe_join(get_upload_path(), resource_id))
-
-    if upload_file_path.exists():
-        upload_file_path.unlink()
 
     uploaded_file = TemporaryUploadedFile.objects.try_get(file_id=resource_id)
 
     if uploaded_file:
+        # This also deletes the file
         uploaded_file.delete()
 
+    # The response is the same for an unknown upload, because it can be expired or
+    # already deleted
     response = get_tus_response()
     response.status_code = 204
     return response

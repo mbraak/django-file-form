@@ -2,58 +2,56 @@ from __future__ import annotations
 
 import os
 import uuid
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
 from django.db.models.fields.files import FieldFile
 
+from .signature import sign_placeholder, sign_s3_file
+
 # Upload data that is exchanged with the frontend as JSON in the '<field>-uploads'
 # input. Keep these in sync with the InitialFile types in
 # frontend/src/uploads/base_upload.ts.
-# Optional keys are in a subclass with total=False, because NotRequired needs Python 3.11.
 
 
-class _InitialExistingFileRequired(TypedDict):
+class InitialExistingFile(TypedDict):
     # The name in the storage; identifies the file
     name: str
     size: int
     type: Literal["existing"]
-
-
-class InitialExistingFile(_InitialExistingFileRequired, total=False):
     # The name that is shown to the user. Older versions of the frontend don't send it.
-    display_name: str
+    display_name: NotRequired[str]
 
 
 class InitialPlaceholderFile(TypedDict):
-    id: str
+    # Can be the primary key of a model
+    id: int | str
     name: str
+    # Proves that the placeholder comes from the server; see sign_placeholder
+    signature: str
     size: int
     type: Literal["placeholder"]
 
 
-class _InitialS3FileRequired(TypedDict):
+class InitialS3File(TypedDict):
     id: str
     name: str
     size: int
     type: Literal["s3"]
+    original_name: NotRequired[str]
+    # Proves that the server gave the browser access to the file; see sign_s3_file.
+    # It's empty when the form is submitted before the upload is completed.
+    signature: NotRequired[str]
 
 
-class InitialS3File(_InitialS3FileRequired, total=False):
-    original_name: str
-
-
-class _InitialTusFileRequired(TypedDict):
+class InitialTusFile(TypedDict):
     id: str
     name: str
     size: int
     type: Literal["tus"]
-
-
-class InitialTusFile(_InitialTusFileRequired, total=False):
     # Sent by the frontend (always empty); not included in the initial data from the server
-    url: str
+    url: NotRequired[str]
 
 
 InitialFile = (
@@ -65,12 +63,12 @@ class PlaceholderUploadedFile:
     def __init__(
         self,
         name: str,
-        file_id: str | None = None,
+        file_id: int | str | None = None,
         size: int | None = None,
         metadata: Any = None,
     ) -> None:
         self.name = name
-        self.file_id = file_id or uuid.uuid4().hex
+        self.file_id: int | str = file_id or uuid.uuid4().hex
         if size is None:
             self.size = os.path.getsize(self.name)
         else:
@@ -84,6 +82,7 @@ class PlaceholderUploadedFile:
         return {
             "id": self.file_id,
             "name": self.name,
+            "signature": sign_placeholder(self.file_id, self.name, self.size),
             "size": self.size,
             "type": "placeholder",
         }
@@ -92,7 +91,8 @@ class PlaceholderUploadedFile:
 class MissingS3UploadedFile:
     """
     An uploaded S3 file that is no longer in the bucket; for example, because the
-    form is submitted twice. The form field gives a validation error for it.
+    form is submitted twice. Also used for a file without a valid signature. The form
+    field gives a validation error for it.
     """
 
     def __init__(self, file_id: str, name: str, original_name: str, size: int) -> None:
@@ -177,6 +177,7 @@ try:
                 "id": self.file_id,
                 "name": self.name,
                 "original_name": self.original_name,
+                "signature": sign_s3_file(self.name, self.obj.e_tag),
                 "size": self.size,
                 "type": "s3",
             }

@@ -56,7 +56,17 @@ class TemporaryUploadedFileManager(ModelManager["TemporaryUploadedFile"]):
         return self.filter(form_id=form_id, field_name=field_name)
 
     def get_for_file(self, filename: str) -> "TemporaryUploadedFile | None":
-        return self.try_get(uploaded_file=get_upload_to_for_filename(filename))
+        path = get_upload_path().joinpath(filename)
+        media_root = Path(settings.MEDIA_ROOT)
+
+        # The name of the record is relative to MEDIA_ROOT, also if
+        # FILE_FORM_UPLOAD_DIR is an absolute path
+        if path.is_relative_to(media_root):
+            name = str(path.relative_to(media_root))
+        else:
+            name = get_upload_to_for_filename(filename)
+
+        return self.try_get(uploaded_file=name)
 
 
 def is_expired_upload(path: Path, now: datetime) -> bool:

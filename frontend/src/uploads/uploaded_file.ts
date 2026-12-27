@@ -59,7 +59,8 @@ export abstract class BaseUploadedFile extends BaseUpload {
 }
 
 class PlaceholderFile extends BaseUploadedFile {
-  id: string;
+  id: number | string;
+  signature: string;
 
   constructor(initialFile: InitialPlaceholderFile, uploadIndex: number) {
     super({
@@ -70,6 +71,7 @@ class PlaceholderFile extends BaseUploadedFile {
     });
 
     this.id = initialFile.id;
+    this.signature = initialFile.signature;
   }
 
   public getId(): string | undefined {
@@ -80,6 +82,7 @@ class PlaceholderFile extends BaseUploadedFile {
     return {
       id: this.id,
       name: this.name,
+      signature: this.signature,
       size: this.size,
       type: "placeholder"
     };
@@ -114,6 +117,7 @@ export class ExistingFile extends BaseUploadedFile {
 export class UploadedS3File extends BaseUploadedFile {
   id: string;
   key: string;
+  signature: string;
 
   constructor(initialFile: InitialS3File, uploadIndex: number) {
     super({
@@ -125,6 +129,7 @@ export class UploadedS3File extends BaseUploadedFile {
 
     this.id = initialFile.id;
     this.key = initialFile.name;
+    this.signature = initialFile.signature;
   }
 
   public getId(): string | undefined {
@@ -136,6 +141,7 @@ export class UploadedS3File extends BaseUploadedFile {
       id: this.id,
       name: this.key,
       original_name: this.name,
+      signature: this.signature,
       size: this.size,
       type: "s3"
     };

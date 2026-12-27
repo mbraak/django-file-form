@@ -209,6 +209,36 @@ class DeleteUnusedFileTest(TestCase):
         self.assertEqual(deleted_files, [])
         self.assertTrue(uploaded_file_path.exists())
 
+    def test_old_file_with_recent_record(self):
+        for upload_dir in [
+            "temp_uploads",
+            "./temp_uploads",
+            str(self.temp_uploads_path),
+        ]:
+            with (
+                self.subTest(upload_dir=upload_dir),
+                override_settings(FILE_FORM_UPLOAD_DIR=upload_dir),
+            ):
+                uploaded_file_path = self.get_uploaded_file_path()
+                uploaded_file_path.write_text("abc")
+                make_expired(uploaded_file_path)
+                record = TemporaryUploadedFile.objects.create(
+                    uploaded_file=f"temp_uploads/{self.filename}"
+                )
+
+                deleted_files = TemporaryUploadedFile.objects.delete_unused_files()
+
+                self.assertEqual(deleted_files, [])
+                self.assertTrue(uploaded_file_path.exists())
+                self.assertEqual(
+                    TemporaryUploadedFile.objects.get_for_file(self.filename), record
+                )
+                record.delete()
+
+    @override_settings(FILE_FORM_UPLOAD_DIR="/absolute/path")
+    def test_get_for_file_outside_media_root(self):
+        self.assertIsNone(TemporaryUploadedFile.objects.get_for_file(self.filename))
+
     def test_file_without_record_before_and_after_expiry(self):
         uploaded_file_path = self.get_uploaded_file_path()
         uploaded_file_path.write_text("abc")

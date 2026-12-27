@@ -42,6 +42,31 @@ jobs:
             exit 1
           fi
 
+      # Do this before publishing, so a missing changelog entry stops the release.
+      # Relative links to other docs pages are changed to links to the docs site.
+      - name: Get the release notes from the changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v prefix="**$VERSION (" '
+            /^\*\*/ { found = (index($0, prefix) == 1); next }
+            found
+          ' docs/changelog.md |
+            sed -E 's|\]\(([a-z0-9_-]+)\.md(#[^)]*)?\)|](https://mbraak.github.io/django-file-form/\1/\2)|g' > release_notes.md
+
+          if ! grep -q '[^[:space:]]' release_notes.md; then
+            echo "No entry for version $VERSION in docs/changelog.md"
+            exit 1
+          fi
+
+          cat release_notes.md
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release_notes.md
+
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -117,6 +142,11 @@ jobs:
           name: dist
           path: dist/
 
+      - name: Download release notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,5 +159,5 @@ jobs:
           gh release create "$VERSION" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --generate-notes \
+            --notes-file release_notes.md \
             "${args[@]}"

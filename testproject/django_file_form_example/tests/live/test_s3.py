@@ -109,6 +109,28 @@ class S3TestCase(BaseLiveTestCase):
         example = Example.objects.get(title="abc")
         self.assertEqual(read_file(example.input_file), b"content1")
 
+    def test_empty_file(self):
+        page = self.page
+        page.open("/s3single")
+
+        temp_file = page.create_temp_file("")
+
+        page.fill_title_field("abc")
+        page.upload_using_js(temp_file)
+        page.find_upload_success(temp_file)
+        page.assert_page_contains_text("0 bytes")
+
+        [file_in_bucket] = self.bucket.objects.all()
+        self.assertRegex(
+            file_in_bucket.key,
+            rf"^temp_uploads/s3_example/\w+/{temp_file.base_name()}$",
+        )
+        self.assertEqual(file_in_bucket.size, 0)
+
+        # The form field doesn't have allow_empty_file
+        page.submit()
+        page.assert_page_contains_text("The submitted file is empty.")
+
     def test_multiple_upload(self):
         page = self.page
         page.open("/s3multiple")
@@ -122,8 +144,9 @@ class S3TestCase(BaseLiveTestCase):
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
-        self.assertEqual(
-            files_in_bucket[0].key, f"temp_uploads/s3_example/{temp_file.base_name()}"
+        self.assertRegex(
+            files_in_bucket[0].key,
+            rf"^temp_uploads/s3_example/\w+/{temp_file.base_name()}$",
         )
 
         page.submit()
@@ -163,6 +186,25 @@ class S3TestCase(BaseLiveTestCase):
             example2.files.all()[0].input_file.name, f"example/{temp_file.base_name()}"
         )
         self.assertEqual(read_file(example2.files.all()[0].input_file), b"content1")
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=10)
+    def test_file_too_large(self):
+        page = self.page
+        page.open("/s3multiple")
+
+        large_file = page.create_temp_file("a" * 11)
+        small_file = page.create_temp_file("a" * 10)
+
+        page.upload_using_js(large_file)
+        el = page.find_upload_element(extra_class="dff-upload-fail")
+        self.assertEqual(
+            el.find_element(By.CSS_SELECTOR, ".dff-error").text,
+            "File is too large. The maximum size is 10 bytes.",
+        )
+
+        page.upload_using_js(small_file)
+        page.find_upload_success(small_file, upload_index=1)
+        self.assertEqual(len(list(self.bucket.objects.all())), 1)
 
     def test_missing_file(self):
         page = self.page
@@ -223,8 +265,9 @@ class S3TestCase(BaseLiveTestCase):
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
-        self.assertEqual(
-            files_in_bucket[0].key, f"temp_uploads/s3_example/{temp_file.base_name()}"
+        self.assertRegex(
+            files_in_bucket[0].key,
+            rf"^temp_uploads/s3_example/\w+/{temp_file.base_name()}$",
         )
 
         temp_file.named_temporary_file.write(b"test-test-test")
@@ -295,9 +338,9 @@ class S3TestCase(BaseLiveTestCase):
 
         files_in_bucket = list(self.bucket.objects.all())
         self.assertEqual(len(files_in_bucket), 1)
-        self.assertEqual(
+        self.assertRegex(
             files_in_bucket[0].key,
-            f"temp_uploads/s3_placeholder_example/{temp_file.base_name()}",
+            rf"^temp_uploads/s3_placeholder_example/\w+/{temp_file.base_name()}$",
         )
 
         page.submit()

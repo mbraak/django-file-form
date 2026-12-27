@@ -10,7 +10,8 @@ Settings in `settings.py`:
 * **FILE_FORM_MAX_UPLOAD_SIZE** (int)
     * Maximum size of an uploaded file in bytes.
     * The default is `None`: no maximum.
-    * Applies to tus uploads (not to uploads to S3). An upload of a larger file is rejected with `413` before any data is sent, and the browser shows the maximum size.
+    * Applies to tus uploads and to uploads to S3. An upload of a larger file is rejected with `413` before any data is sent, and the browser shows the maximum size.
+    * For uploads to S3, the real size is checked again when the upload is completed. A file that is too large is deleted from the bucket, so your credentials need the `s3:DeleteObject` permission.
     * The tus server reports the maximum in the `Tus-Max-Size` header.
     * `UploadedFileField` and `MultipleUploadedFileField` also check files that are posted with the form, when JavaScript is off. Use the `file_too_large` key of `error_messages` to change the message; `{size}` is replaced by the maximum size.
 

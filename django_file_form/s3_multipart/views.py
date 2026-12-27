@@ -8,9 +8,11 @@ from botocore.exceptions import ClientError
 from django.http import HttpRequest, HttpResponseBase, JsonResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from django_file_form import conf
 from django_file_form.django_util import P, View, permission_required
+from django_file_form.signature import sign_s3_file
 
-from .utils import file_form_upload_dir, get_available_name, get_storage
+from .utils import create_key, get_safe_content_type, get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,8 @@ logger = logging.getLogger(__name__)
 class CreateUploadRequest(TypedDict):
     contentType: str
     filename: str
+    # Not sent by older versions of the frontend
+    fileSize: int | None
     s3UploadDir: str | None
 
 
@@ -75,7 +79,7 @@ def not_found_if_no_such_upload(view: View[P]) -> View[P]:
             if e.response.get("Error", {}).get("Code") != "NoSuchUpload":
                 raise
 
-            logger.info(f"S3 upload not found: {e}")
+            logger.info(f"S3 upload not found: {str(e)!r}")
             return JsonResponse({"status": "Upload not found"}, status=404)
 
     return wrapper
@@ -84,7 +88,8 @@ def not_found_if_no_such_upload(view: View[P]) -> View[P]:
 def get_json_object(request: HttpRequest) -> dict[str, Any]:
     try:
         data = json.loads(request.body)
-    except ValueError as e:
+    except (RecursionError, ValueError) as e:
+        # RecursionError: the json is nested too deeply
         raise InvalidRequest("Invalid json") from e
 
     if not isinstance(data, dict):
@@ -114,9 +119,19 @@ def parse_create_upload_request(request: HttpRequest) -> CreateUploadRequest:
     if s3_upload_dir is not None and not isinstance(s3_upload_dir, str):
         raise InvalidRequest("Missing or invalid s3UploadDir")
 
+    file_size = data.get("fileSize")
+    if file_size is not None and (
+        not isinstance(file_size, int)
+        # bool is a subclass of int
+        or isinstance(file_size, bool)
+        or file_size < 0
+    ):
+        raise InvalidRequest("Invalid fileSize")
+
     return {
         "contentType": get_string(data, "contentType"),
         "filename": filename,
+        "fileSize": file_size,
         "s3UploadDir": s3_upload_dir,
     }
 
@@ -144,6 +159,21 @@ def parse_complete_upload_request(request: HttpRequest) -> CompleteUploadRequest
     return {"parts": [parse_uploaded_part(part) for part in parts]}
 
 
+def get_too_large_response(file_size: int) -> JsonResponse | None:
+    """Return an error response if the file is larger than FILE_FORM_MAX_UPLOAD_SIZE"""
+    max_size = conf.get_max_upload_size()
+
+    if max_size is None or file_size <= max_size:
+        return None
+
+    logger.info(f"S3 upload of {file_size} bytes exceeds maximum size {max_size}")
+    # The frontend shows the maximum size
+    return JsonResponse(
+        {"status": "File is too large", "maxSize": max_size},
+        status=413,  # HTTP 413 Content Too Large
+    )
+
+
 @require_POST
 @permission_required
 @bad_request_if_invalid
@@ -151,20 +181,17 @@ def create_upload(request: HttpRequest) -> JsonResponse:
     logger.info("Create upload")
 
     json_body = parse_create_upload_request(request)
+
+    # This is the size according to the browser; complete_upload checks the real size
+    error_response = get_too_large_response(json_body["fileSize"] or 0)
+    if error_response:
+        return error_response
+
     storage = get_storage()
     client = storage.connection.meta.client
     bucket_name = storage.bucket_name
-    filename = json_body["filename"]
-    s3_upload_dir = json_body["s3UploadDir"]
-    key = get_available_name(
-        client,
-        bucket_name,
-        file_form_upload_dir()
-        + ("/" + s3_upload_dir if s3_upload_dir else "")
-        + "/"
-        + filename,
-    )
-    content_type = json_body["contentType"]
+    key = create_key(json_body["filename"], json_body["s3UploadDir"])
+    content_type = get_safe_content_type(json_body["contentType"])
     response = client.create_multipart_upload(
         Bucket=bucket_name,
         Key=key,
@@ -236,4 +263,19 @@ def complete_upload(request: HttpRequest, upload_id: str) -> JsonResponse:
         UploadId=upload_id,
         MultipartUpload={"Parts": parts},
     )
-    return JsonResponse({"location": response["Location"]})
+
+    if conf.get_max_upload_size() is not None:
+        file_size = client.head_object(Bucket=bucket_name, Key=key)["ContentLength"]
+        error_response = get_too_large_response(file_size)
+
+        if error_response:
+            client.delete_object(Bucket=bucket_name, Key=key)
+            return error_response
+
+    return JsonResponse(
+        {
+            "location": response["Location"],
+            # The form only accepts a file with this signature
+            "signature": sign_s3_file(key, response["ETag"]),
+        }
+    )

@@ -1,3 +1,4 @@
+.hypothesis/
 .npmrc
 .python-version
 .tox/

@@ -1,3 +1,4 @@
+import hashlib
 import os
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -5,6 +6,8 @@ from unittest import mock
 import boto3
 from django.test import override_settings
 from moto import mock_aws
+
+from django_file_form.signature import sign_s3_file
 
 BUCKET_NAME = "bucket1"
 REGION_NAME = "eu-west-1"
@@ -14,6 +17,11 @@ if TYPE_CHECKING:
     from django.test import SimpleTestCase as _TestCaseBase
 else:
     _TestCaseBase = object
+
+
+def sign_content(key, content):
+    """Sign a file that is uploaded with put_object; its ETag is the md5 hash"""
+    return sign_s3_file(key, hashlib.md5(content).hexdigest())
 
 
 class MockS3Mixin(_TestCaseBase):

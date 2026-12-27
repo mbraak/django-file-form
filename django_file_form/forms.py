@@ -13,6 +13,7 @@ from .fields import UploadedFileField as UploadedFileField
 from .fields import UploadsField
 from .uploaded_file import InitialFile, get_initial_data_from_uploaded_file
 from .util import get_list
+from .widgets.form_data import parse_uploads
 
 if TYPE_CHECKING:
     _FormBase = Form
@@ -55,7 +56,12 @@ class FileFormMixin(_FormBase):
         if not file_uploads_value:
             return initial
 
-        file_info_list = json.loads(file_uploads_value)
+        try:
+            file_info_list = parse_uploads(file_uploads_value)
+        except ValueError:
+            # The form isn't valid; see UploadsField
+            return initial
+
         existing_filenames_in_uploads = {
             file_info["name"]
             for file_info in file_info_list
@@ -177,7 +183,7 @@ class FileFormMixin(_FormBase):
     def _get_shown_names(self, field_name: str) -> list[Any]:
         try:
             names = json.loads(self.cleaned_data.get(f"{field_name}-shown") or "[]")
-        except ValueError:
+        except (RecursionError, ValueError):
             return []
 
         return names if isinstance(names, list) else []

@@ -9,10 +9,9 @@ import {
   abortMultipartUpload,
   completeMultipartUpload,
   createMultipartUpload,
-  getChunkSize,
+  getChunkRanges,
   isRetryableRequestError,
   isRetryableStatus,
-  MB,
   type MultipartUpload,
   type Part,
   prepareUploadPart,
@@ -59,6 +58,8 @@ class S3Upload extends BaseUpload {
   private retryDelays: number[];
   private retryTimeout?: ReturnType<typeof setTimeout>;
   private s3UploadDir: string;
+  // Set when the upload is completed
+  private signature: null | string;
   // Set when the upload is aborted or has failed; no more requests are started
   private stopped: boolean;
   private uploadId: null | string;
@@ -83,6 +84,7 @@ class S3Upload extends BaseUpload {
 
     this.key = null;
     this.uploadId = null;
+    this.signature = null;
     this.parts = [];
 
     // Do `this.createdPromise.then(OP)` to execute an operation `OP` _only_ if the
@@ -93,13 +95,16 @@ class S3Upload extends BaseUpload {
     // the upload was already created, and if the createMultipartUpload request is still in flight,
     // aborting it immediately after it finishes.
     this.createdPromise = Promise.reject(new Error("Upload not created"));
-    this.chunks = [];
+    this.chunks = getChunkRanges(file.size).map(({ end, start }, index) => ({
+      blob: file.slice(start, end),
+      done: false,
+      partNumber: index + 1,
+      uploaded: 0
+    }));
     this.uploading = [];
     this.onError = undefined;
     this.onProgress = undefined;
     this.onSuccess = undefined;
-
-    this.initChunks();
 
     this.createdPromise.catch(() => ({})); // silence uncaught rejection warning
   }
@@ -132,6 +137,7 @@ class S3Upload extends BaseUpload {
       id: this.uploadId ?? "",
       name: this.key ?? "",
       original_name: this.file.name,
+      signature: this.signature ?? "",
       size: this.file.size,
       type: "s3"
     };
@@ -169,7 +175,9 @@ class S3Upload extends BaseUpload {
         uploadId: upload.uploadId
       })
     ).then(
-      () => {
+      ({ signature }) => {
+        this.signature = signature;
+
         if (this.onSuccess) {
           this.onSuccess();
         }
@@ -230,26 +238,6 @@ class S3Upload extends BaseUpload {
     } else {
       throw error;
     }
-  }
-
-  private initChunks(): void {
-    const chunks: Chunk[] = [];
-    const desiredChunkSize = getChunkSize(this.file);
-    // at least 5MB per request, at most 10k requests
-    const minChunkSize = Math.max(5 * MB, Math.ceil(this.file.size / 10000));
-    const chunkSize = Math.max(desiredChunkSize, minChunkSize);
-
-    for (let i = 0; i < this.file.size; i += chunkSize) {
-      const end = Math.min(this.file.size, i + chunkSize);
-      chunks.push({
-        blob: this.file.slice(i, end),
-        done: false,
-        partNumber: chunks.length + 1,
-        uploaded: 0
-      });
-    }
-
-    this.chunks = chunks;
   }
 
   private onPartComplete(

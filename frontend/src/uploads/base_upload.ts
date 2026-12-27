@@ -13,8 +13,9 @@ export type InitialFile =
   | InitialTusFile;
 
 export interface InitialPlaceholderFile {
-  id: string;
+  id: number | string;
   name: string;
+  signature: string;
   size: number;
   type: "placeholder";
 }
@@ -23,6 +24,7 @@ export interface InitialS3File {
   id: string;
   name: string;
   original_name: string;
+  signature: string;
   size: number;
   type: "s3";
 }

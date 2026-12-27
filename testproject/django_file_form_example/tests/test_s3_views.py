@@ -7,7 +7,9 @@ from django.contrib.auth.models import User
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 
 from django_file_form.s3_multipart import utils
-from django_file_form.s3_multipart.utils import get_available_name, get_storage
+from django_file_form.s3_multipart.utils import get_safe_content_type, get_storage
+from django_file_form.uploaded_file import S3UploadedFileWithId
+from django_file_form.widgets.form_data import FormData
 from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
 
 
@@ -17,35 +19,40 @@ class S3ViewTests(MockS3Mixin, TestCase):
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["key"], "temp_uploads/dir1/test.txt")
+        self.assertRegex(data["key"], r"^temp_uploads/dir1/[a-zA-Z0-9]{22}/test\.txt$")
 
         uploads = self.s3.list_multipart_uploads(Bucket=BUCKET_NAME)["Uploads"]
         self.assertEqual(
             [(upload["Key"], upload["UploadId"]) for upload in uploads],
-            [("temp_uploads/dir1/test.txt", data["uploadId"])],
+            [(data["key"], data["uploadId"])],
         )
 
     def test_create_upload_without_upload_dir(self):
         response = self.create_upload(filename="test.txt", s3_upload_dir="")
 
-        self.assertEqual(response.json()["key"], "temp_uploads/test.txt")
+        self.assertRegex(
+            response.json()["key"], r"^temp_uploads/[a-zA-Z0-9]{22}/test\.txt$"
+        )
 
     @override_settings(FILE_FORM_UPLOAD_DIR="other_uploads")
     def test_create_upload_with_custom_upload_dir(self):
         response = self.create_upload(filename="test.txt", s3_upload_dir="dir1")
 
-        self.assertEqual(response.json()["key"], "other_uploads/dir1/test.txt")
-
-    def test_create_upload_with_existing_key(self):
-        self.s3.put_object(
-            Bucket=BUCKET_NAME, Key="temp_uploads/dir1/test.txt", Body=b"abc"
-        )
-
-        response = self.create_upload(filename="test.txt", s3_upload_dir="dir1")
-
         self.assertRegex(
-            response.json()["key"], r"^temp_uploads/dir1/test_[a-zA-Z0-9]{7}\.txt$"
+            response.json()["key"], r"^other_uploads/dir1/[a-zA-Z0-9]{22}/test\.txt$"
         )
+
+    def test_uploads_with_the_same_name(self):
+        """An upload can't overwrite the file of another upload that started later"""
+        upload1 = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
+        upload2 = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
+
+        self.upload_and_complete(upload2, b"second")
+        self.upload_and_complete(upload1, b"first")
+
+        for upload, content in [(upload1, b"first"), (upload2, b"second")]:
+            body = self.s3.get_object(Bucket=BUCKET_NAME, Key=upload["key"])["Body"]
+            self.assertEqual(body.read(), content)
 
     def test_create_upload_sets_content_type(self):
         data = self.create_upload(
@@ -57,6 +64,16 @@ class S3ViewTests(MockS3Mixin, TestCase):
         head = self.s3.head_object(Bucket=BUCKET_NAME, Key=data["key"])
         self.assertEqual(head["ContentType"], "text/plain")
 
+    def test_create_upload_replaces_unsafe_content_type(self):
+        data = self.create_upload(
+            filename="test.html", s3_upload_dir="dir1", content_type="text/html"
+        ).json()
+
+        self.upload_and_complete(data, b"<script></script>")
+
+        head = self.s3.head_object(Bucket=BUCKET_NAME, Key=data["key"])
+        self.assertEqual(head["ContentType"], "application/octet-stream")
+
     def test_sign_upload_part(self):
         data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
 
@@ -65,7 +82,7 @@ class S3ViewTests(MockS3Mixin, TestCase):
         self.assertEqual(response.status_code, 200)
         url = response.json()["url"]
         self.assertIn(f"{BUCKET_NAME}", url)
-        self.assertIn("temp_uploads/dir1/test.txt", url)
+        self.assertIn(data["key"], url)
         self.assertIn(f"uploadId={data['uploadId']}", url)
         self.assertIn("partNumber=1", url)
         self.assertIn("Signature", url)
@@ -76,11 +93,32 @@ class S3ViewTests(MockS3Mixin, TestCase):
         response = self.upload_and_complete(data, b"abcdef")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("temp_uploads/dir1/test.txt", response.json()["location"])
+        self.assertIn(data["key"], response.json()["location"])
 
         body = self.s3.get_object(Bucket=BUCKET_NAME, Key=data["key"])["Body"]
         self.assertEqual(body.read(), b"abcdef")
         self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
+
+    def test_form_accepts_completed_upload(self):
+        data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
+        completed = self.upload_and_complete(data, b"abcdef").json()
+        upload = {
+            "type": "s3",
+            "id": data["uploadId"],
+            "name": data["key"],
+            "original_name": "test.txt",
+            "signature": completed["signature"],
+            "size": 6,
+        }
+
+        [file] = FormData(
+            {"file-uploads": json.dumps([upload])}, "file"
+        ).s3_and_placeholder_uploads
+
+        assert isinstance(file, S3UploadedFileWithId)
+        self.assertEqual(file.read(), b"abcdef")
+        # The file can be used as initial data for another form
+        self.assertEqual(file.get_initial_data(), upload)
 
     def test_abort_upload(self):
         data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
@@ -94,7 +132,9 @@ class S3ViewTests(MockS3Mixin, TestCase):
     def test_create_upload_with_null_upload_dir(self):
         response = self.create_upload(filename="test.txt", s3_upload_dir=None)
 
-        self.assertEqual(response.json()["key"], "temp_uploads/test.txt")
+        self.assertRegex(
+            response.json()["key"], r"^temp_uploads/[a-zA-Z0-9]{22}/test\.txt$"
+        )
 
     def test_create_upload_with_invalid_request(self):
         valid = {"filename": "test.txt", "s3UploadDir": "dir1", "contentType": ""}
@@ -109,6 +149,10 @@ class S3ViewTests(MockS3Mixin, TestCase):
                 json.dumps({"filename": "test.txt", "s3UploadDir": "dir1"}),
                 "Missing or invalid contentType",
             ),
+            (json.dumps({**valid, "fileSize": "1"}), "Invalid fileSize"),
+            (json.dumps({**valid, "fileSize": 1.5}), "Invalid fileSize"),
+            (json.dumps({**valid, "fileSize": True}), "Invalid fileSize"),
+            (json.dumps({**valid, "fileSize": -1}), "Invalid fileSize"),
         ]:
             with self.subTest(body=body):
                 response = Client().post(
@@ -119,6 +163,44 @@ class S3ViewTests(MockS3Mixin, TestCase):
                 self.assertEqual(response.json(), {"status": status})
 
         self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=5)
+    def test_create_upload_that_is_too_large(self):
+        response = self.create_upload("test.txt", "dir1", fileSize=6)
+
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.json(), {"status": "File is too large", "maxSize": 5})
+        self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
+
+        response = self.create_upload("test.txt", "dir1", fileSize=5)
+        self.assertEqual(response.status_code, 200)
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=5)
+    def test_complete_upload_that_is_too_large(self):
+        """The browser can send a wrong size, or no size"""
+        for extra in [{"fileSize": 1}, {}]:
+            with self.subTest(extra=extra):
+                data = self.create_upload("test.txt", "dir1", **extra).json()
+
+                response = self.upload_and_complete(data, b"abcdef")
+
+                self.assertEqual(response.status_code, 413)
+                self.assertEqual(
+                    response.json(), {"status": "File is too large", "maxSize": 5}
+                )
+                # The file is deleted
+                self.assertNotIn(
+                    "Contents", self.s3.list_objects_v2(Bucket=BUCKET_NAME)
+                )
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=5)
+    def test_complete_upload_with_maximum_size(self):
+        data = self.create_upload("test.txt", "dir1", fileSize=5).json()
+
+        response = self.upload_and_complete(data, b"abcde")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("signature", response.json())
 
     def test_complete_upload_with_invalid_request(self):
         data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
@@ -270,29 +352,13 @@ class S3ViewTests(MockS3Mixin, TestCase):
         self.assertEqual(client.post("/s3upload/upload1/1").status_code, 405)
         self.assertEqual(client.get("/s3upload/upload1/complete").status_code, 405)
 
-    def test_get_available_name(self):
-        client = get_storage().connection.meta.client
-
-        self.assertEqual(
-            get_available_name(client, BUCKET_NAME, "dir1/test.txt"), "dir1/test.txt"
-        )
-
-        self.s3.put_object(Bucket=BUCKET_NAME, Key="dir1/test.txt", Body=b"abc")
-
-        with mock.patch.object(
-            utils, "get_random_string", side_effect=["aaaaaaa", "bbbbbbb"]
-        ):
-            self.s3.put_object(
-                Bucket=BUCKET_NAME, Key="dir1/test_aaaaaaa.txt", Body=b"abc"
-            )
-
-            self.assertEqual(
-                get_available_name(client, BUCKET_NAME, "dir1/test.txt"),
-                "dir1/test_bbbbbbb.txt",
-            )
-
     def create_upload(
-        self, filename, s3_upload_dir, content_type="text/plain", client=None
+        self,
+        filename,
+        s3_upload_dir,
+        content_type="text/plain",
+        client=None,
+        **extra,
     ):
         return (client or Client()).post(
             "/s3upload/",
@@ -301,6 +367,7 @@ class S3ViewTests(MockS3Mixin, TestCase):
                     "filename": filename,
                     "s3UploadDir": s3_upload_dir,
                     "contentType": content_type,
+                    **extra,
                 }
             ),
             content_type="application/json",
@@ -320,6 +387,65 @@ class S3ViewTests(MockS3Mixin, TestCase):
             data=json.dumps({"parts": [{"ETag": part["ETag"], "PartNumber": 1}]}),
             content_type="application/json",
         )
+
+
+class SafeContentTypeTests(SimpleTestCase):
+    def test_safe(self):
+        docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+        for content_type, expected in [
+            ("text/plain", "text/plain"),
+            ("text/csv", "text/csv"),
+            ("image/png", "image/png"),
+            ("application/pdf", "application/pdf"),
+            ("application/epub+zip", "application/epub+zip"),
+            (docx, docx),
+            (" Image/JPEG ", "image/jpeg"),
+            ("audio/webm;codecs=opus", "audio/webm"),
+        ]:
+            with self.subTest(content_type=content_type):
+                self.assertEqual(get_safe_content_type(content_type), expected)
+
+    def test_unsafe(self):
+        for content_type in [
+            # Can have scripts
+            "text/html",
+            "TEXT/HTML",
+            " text/html ; charset=utf-8",
+            "application/xhtml+xml",
+            "image/svg+xml",
+            "text/xml",
+            "application/xml",
+            "text/xsl",
+            "text/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "text/javascript1.5",
+            "text/jscript",
+            "text/livescript",
+            "multipart/x-mixed-replace",
+            # A browser guesses the type
+            "",
+            "text",
+            "/",
+            "image/",
+            "/png",
+            "image/png/",
+            "image/text/html",
+            "*/*",
+            "unknown/unknown",
+            "application/unknown",
+            "image/png,text/html",
+            "image/png, text/html",
+            "text /html",
+            "text/html\n",
+            "image/png\r\nX-Header: 1",
+            "text/h\u00e9",
+        ]:
+            with self.subTest(content_type=content_type):
+                self.assertEqual(
+                    get_safe_content_type(content_type), "application/octet-stream"
+                )
 
 
 class LookupEnvTests(SimpleTestCase):

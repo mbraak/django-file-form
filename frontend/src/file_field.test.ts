@@ -14,6 +14,7 @@ import type { InitialFile } from "./uploads/base_upload.ts";
 import { createUploadError } from "../testSetup/upload_error.ts";
 import FileField from "./file_field.ts";
 import S3Upload from "./uploads/s3_upload.ts";
+import { RequestError } from "./uploads/s3_utils.ts";
 import TusUpload from "./uploads/tus_upload.ts";
 import { ExistingFile } from "./uploads/uploaded_file.ts";
 
@@ -266,6 +267,7 @@ describe("constructor", () => {
           id: "s3-id",
           name: "uploads/abc.txt",
           original_name: "original.txt",
+          signature: "signature1",
           size: 10,
           type: "s3"
         }
@@ -468,6 +470,21 @@ describe("selecting files", () => {
     expect(tusAbort.mock.contexts[0]).toBe(replacedUpload);
   });
 
+  test("uploads the new file when aborting the current upload fails", async () => {
+    const { fileField, input } = createFileField();
+    tusAbort.mockRejectedValue(new Error("Not found"));
+    selectFiles(input, [mockFile("test1.txt")]);
+    selectFiles(input, [mockFile("test2.txt")]);
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads.map(({ name }) => name)).toStrictEqual([
+        "test2.txt"
+      ]);
+    });
+
+    expect(tusStart).toHaveBeenCalledTimes(2);
+  });
+
   test("deletes the current file from the server when it is replaced and multiple is false", async () => {
     const deleteSpy = vi
       .spyOn(TusUpload.prototype, "delete")
@@ -551,6 +568,109 @@ describe("selecting files", () => {
     await vi.waitFor(() => {
       expect(parent.querySelector(".dff-drop-hint")).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("overlapping actions", () => {
+  const uploadedFile: InitialFile = {
+    id: "id1",
+    name: "test1.txt",
+    size: 1024,
+    type: "tus",
+    url: ""
+  };
+
+  const getFilenames = (parent: Element) =>
+    [...parent.querySelectorAll(".dff-filename")].map(
+      element => element.textContent
+    );
+
+  test.each([
+    { multiple: false, newFilename: "test2.txt" },
+    { multiple: true, newFilename: "test1.txt" }
+  ])(
+    "keeps the current file when it can't be deleted and multiple is $multiple",
+    async ({ multiple, newFilename }) => {
+      const { fileField, input, parent } = createFileField({
+        initial: [uploadedFile],
+        multiple
+      });
+      const upload = getUpload(fileField);
+      vi.spyOn(upload, "delete").mockRejectedValue(new Error("Delete failed"));
+
+      selectFiles(input, [mockFile(newFilename)]);
+
+      await vi.waitFor(() => {
+        expect(query(parent, ".dff-error")).toHaveTextContent("Delete failed");
+      });
+
+      expect(fileField.uploads).toStrictEqual([upload]);
+      expect(getFilenames(parent)).toStrictEqual(["test1.txt"]);
+      expect(query(parent, ".dff-delete")).toBeEnabled();
+      expect(tusStart).not.toHaveBeenCalled();
+    }
+  );
+
+  test("uploads only the last file when multiple is false and files are selected quickly", async () => {
+    const { fileField, input, parent } = createFileField();
+
+    for (const filename of ["test1.txt", "test2.txt", "test3.txt"]) {
+      selectFiles(input, [mockFile(filename)]);
+    }
+
+    await vi.waitFor(() => {
+      expect(getFilenames(parent)).toStrictEqual(["test3.txt"]);
+    });
+
+    expect(fileField.uploads).toHaveLength(1);
+    // The first and second file; each of them is aborted once
+    expect(tusAbort).toHaveBeenCalledTimes(2);
+  });
+
+  test("uploads a file once when it's selected quickly several times", async () => {
+    const { fileField, input, parent } = createFileField({ multiple: true });
+
+    for (let i = 0; i < 3; i += 1) {
+      selectFiles(input, [mockFile("test1.txt")]);
+    }
+
+    await vi.waitFor(() => {
+      expect(tusStart).toHaveBeenCalledTimes(3);
+    });
+
+    expect(tusAbort).toHaveBeenCalledTimes(2);
+    expect(fileField.uploads).toHaveLength(1);
+    expect(getFilenames(parent)).toStrictEqual(["test1.txt"]);
+  });
+
+  test("waits for the delete request when a file with the same name is selected", async () => {
+    const { fileField, input, parent } = createFileField({
+      initial: [uploadedFile],
+      multiple: true
+    });
+    let finishDelete: (() => void) | undefined;
+    const deleteUpload = vi
+      .spyOn(getUpload(fileField), "delete")
+      .mockReturnValue(
+        new Promise(resolve => {
+          finishDelete = resolve;
+        })
+      );
+
+    query(parent, ".dff-delete").click();
+    selectFiles(input, [mockFile("test1.txt")]);
+
+    expect(tusStart).not.toHaveBeenCalled();
+
+    finishDelete?.();
+
+    await vi.waitFor(() => {
+      expect(tusStart).toHaveBeenCalledOnce();
+    });
+
+    expect(deleteUpload).toHaveBeenCalledOnce();
+    expect(getFilenames(parent)).toStrictEqual(["test1.txt"]);
+    expect(query(parent, ".dff-cancel")).toBeEnabled();
   });
 });
 
@@ -705,6 +825,22 @@ describe("handleError", () => {
       "file.txt: Bestand is te groot. Maximaal 2 bytes."
     );
     expect(onError).toHaveBeenCalledExactlyOnceWith(error, upload);
+  });
+
+  test("renders the maximum size when an S3 upload is too large", () => {
+    const { fileField, input, parent } = createFileField({
+      s3UploadDir: "upload_dir",
+      translations: {
+        "File is too large": "Bestand is te groot. Maximaal {size}."
+      }
+    });
+
+    selectFiles(input, [mockFile("file.txt")]);
+    getS3Upload(fileField).onError?.(new RequestError(413, 2));
+
+    expect(query(parent, ".dff-error")).toHaveTextContent(
+      "Bestand is te groot. Maximaal 2 bytes."
+    );
   });
 
   // Otherwise it's rendered as an uploaded file after a validation error
@@ -903,6 +1039,50 @@ describe("clicking cancel", () => {
     expect(tusAbort).toHaveBeenCalledOnce();
     expect(parent.querySelector(".dff-file")).not.toBeInTheDocument();
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(upload);
+  });
+
+  test("removes the file from the uploads input", async () => {
+    const { fileField, input, parent, uploadsInput } = createFileField({
+      multiple: true
+    });
+    selectFiles(input, [mockFile("test1.txt"), mockFile("test2.txt")]);
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(2);
+    });
+
+    // The input also has the first file, which is still uploading
+    getTusUpload(fileField, 1).onSuccess?.();
+    query(parent, ".dff-file-id-0 .dff-cancel").click();
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toHaveLength(1);
+    });
+
+    expect(JSON.parse(uploadsInput.value)).toStrictEqual([
+      expect.objectContaining({ name: "test2.txt" })
+    ]);
+  });
+
+  test("removes the file when the abort fails, and ignores a late success", async () => {
+    const onSuccess = vi.fn();
+    const { fileField, input, parent } = createFileField({
+      callbacks: { onSuccess }
+    });
+    tusAbort.mockRejectedValue(new Error("Not found"));
+    selectFiles(input, [mockFile("test.txt")]);
+    const upload = getTusUpload(fileField);
+
+    query(parent, ".dff-cancel").click();
+
+    await vi.waitFor(() => {
+      expect(fileField.uploads).toStrictEqual([]);
+    });
+
+    upload.onSuccess?.();
+
+    expect(parent.querySelector(".dff-file")).not.toBeInTheDocument();
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 
   test("aborts the upload only once when cancel is clicked twice", async () => {

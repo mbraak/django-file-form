@@ -4,6 +4,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.test import TestCase
 
+from django_file_form.signature import sign_placeholder
 from django_file_form.uploaded_file import (
     PlaceholderUploadedFile,
     S3UploadedFileWithId,
@@ -11,7 +12,11 @@ from django_file_form.uploaded_file import (
     get_initial_data_from_uploaded_file,
 )
 from django_file_form_example.models import Example
-from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
+from django_file_form_example.tests.utils.mock_s3 import (
+    BUCKET_NAME,
+    MockS3Mixin,
+    sign_content,
+)
 from django_file_form_example.tests.utils.test_utils import remove_test_files
 
 
@@ -35,6 +40,7 @@ class UploadedFileTests(TestCase):
             {
                 "id": "id1",
                 "name": "placeholder1.txt",
+                "signature": sign_placeholder("id1", "placeholder1.txt", 1024),
                 "size": 1024,
                 "type": "placeholder",
             },
@@ -44,7 +50,7 @@ class UploadedFileTests(TestCase):
         placeholder1 = PlaceholderUploadedFile(name="placeholder1.txt", size=1)
         placeholder2 = PlaceholderUploadedFile(name="placeholder1.txt", size=1)
 
-        self.assertRegex(placeholder1.file_id, r"^[0-9a-f]{32}$")
+        self.assertRegex(str(placeholder1.file_id), r"^[0-9a-f]{32}$")
         self.assertNotEqual(placeholder1.file_id, placeholder2.file_id)
 
     def test_placeholder_without_size(self):
@@ -137,6 +143,7 @@ class S3UploadedFileTests(MockS3Mixin, TestCase):
                 "id": "id1",
                 "name": "temp_uploads/dir1/test.txt",
                 "original_name": "test.txt",
+                "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                 "size": 3,
                 "type": "s3",
             },

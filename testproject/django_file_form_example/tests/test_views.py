@@ -2,6 +2,7 @@ import base64
 import hashlib
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -31,6 +32,10 @@ def encode_checksum(algorithm, data):
     return f"{algorithm} {base64.b64encode(digest).decode('ascii')}"
 
 
+# A valid id of an upload that does not exist
+UNKNOWN_ID = "00000000-0000-4000-8000-000000000000"
+
+
 class ViewTests(TestCase):
     def tearDown(self) -> None:
         try:
@@ -40,6 +45,58 @@ class ViewTests(TestCase):
 
     def test_post(self):
         self.do_post(Client())
+
+    def test_log_does_not_have_metadata(self):
+        client = Client()
+
+        with self.assertLogs("django_file_form.tus.views", level="INFO") as logs:
+            resource_id = self.do_post(
+                client,
+                upload_length=3,
+                metadata={
+                    "filename": "private\nfake line",
+                    "formId": "secret-form",
+                    "fieldName": "field\nfake line",
+                },
+            )
+            self.do_patch(client, resource_id, b"abc", offset=0)
+
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            [
+                f"TUS post resource_id={resource_id} Upload-Length=3",
+                f"TUS patch resource_id={resource_id} offset=0",
+            ],
+        )
+
+    def test_log_escapes_headers(self):
+        client = Client()
+        resource_id = self.do_post(client)
+        value = "a\n\x1b\x85fake-line"
+
+        with self.assertLogs("django_file_form.tus.views", level="INFO") as logs:
+            client.post("/upload/", HTTP_TUS_RESUMABLE=value)
+            client.post(
+                "/upload/", HTTP_TUS_RESUMABLE="1.0.0", HTTP_UPLOAD_LENGTH=value
+            )
+            client.patch(
+                f"/upload/{resource_id}",
+                HTTP_TUS_RESUMABLE="1.0.0",
+                CONTENT_TYPE=value,
+            )
+            self.do_patch(client, resource_id, b"abc", offset=value)
+            response = self.do_patch(
+                client, resource_id, b"abc", offset=0, HTTP_UPLOAD_CHECKSUM=value
+            )
+
+        self.assertEqual(response.status_code, 400)
+
+        self.assertEqual(len(logs.records), 5)
+
+        for record in logs.records:
+            message = record.getMessage()
+            self.assertTrue(message.isprintable(), message)
+            self.assertIn("fake-line", message)
 
     def test_post_without_tus_resumable(self):
         with self.assertLogs("django_file_form.tus.views", level="WARNING"):
@@ -285,7 +342,7 @@ class ViewTests(TestCase):
         self.assertEqual(response["Upload-Length"], "6")
 
     def test_head_with_unknown_resource_id(self):
-        response = Client().head("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0")
+        response = Client().head(f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0")
         self.assertEqual(response.status_code, 404)
 
     def test_upload_in_one_patch(self):
@@ -371,7 +428,7 @@ class ViewTests(TestCase):
         # The offset is based on the bytes received, not on the Content-Length header
         del request.META["CONTENT_LENGTH"]
 
-        response = handle_upload(request, resource_id)
+        response = handle_upload(request, uuid.UUID(resource_id))
 
         self.assertEqual(response.status_code, 204)
         self.assertEqual(response["Upload-Offset"], "3")
@@ -487,7 +544,7 @@ class ViewTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
-            response.reason_phrase, "Unsupported checksum algorithm: sha3_256"
+            response.reason_phrase, "Unsupported checksum algorithm: 'sha3_256'"
         )
         self.assertEqual(cache.get(f"tus-uploads/{resource_id}/offset"), 0)
 
@@ -626,7 +683,16 @@ class ViewTests(TestCase):
         self.assertFalse(response.has_header("Location"))
 
     def test_post_with_invalid_upload_length(self):
-        for upload_length in ["", "abc", "-1", "1.5", " 3", "+3", "\u00b2"]:
+        for upload_length in [
+            "",
+            "abc",
+            "-1",
+            "1.5",
+            " 3",
+            "+3",
+            "\u00b2",
+            "9" * 5000,
+        ]:
             with self.subTest(upload_length=upload_length):
                 response = Client().post(
                     "/upload/",
@@ -680,6 +746,41 @@ class ViewTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(TemporaryUploadedFile.objects.get().form_id, "a" * 40)
+
+    def test_post_with_metadata_that_cannot_be_saved(self):
+        for key, value, reason in [
+            ("fieldName", "a" * 256, "fieldName in Upload-Metadata is too long"),
+            ("filename", "a" * 256, "filename in Upload-Metadata is too long"),
+            ("fieldName", "a\0", "Invalid fieldName in Upload-Metadata"),
+            ("filename", "a\0", "Invalid filename in Upload-Metadata"),
+            ("formId", "a\0", "Invalid formId in Upload-Metadata"),
+        ]:
+            for upload_length in ["0", "6"]:
+                with self.subTest(reason=reason, upload_length=upload_length):
+                    metadata = {"formId": "form1", "filename": "test.txt", key: value}
+                    response = Client().post(
+                        "/upload/",
+                        HTTP_TUS_RESUMABLE="1.0.0",
+                        HTTP_UPLOAD_LENGTH=upload_length,
+                        HTTP_UPLOAD_METADATA=encode_metadata(**metadata),
+                    )
+
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.reason_phrase, reason)
+                    self.assertFalse(response.has_header("Location"))
+
+        self.assertFalse(TemporaryUploadedFile.objects.exists())
+
+    def test_post_metadata_max_length(self):
+        # The length is in characters, not in bytes
+        name = "\u00e9" * 255
+        self.do_post(
+            Client(), upload_length=0, metadata={"filename": name, "fieldName": name}
+        )
+
+        uploaded_file = TemporaryUploadedFile.objects.get()
+        self.assertEqual(uploaded_file.original_filename, name)
+        self.assertEqual(uploaded_file.field_name, name)
 
     def test_post_empty_file_without_form_id(self):
         # Previously this failed with a database error when creating the record
@@ -785,7 +886,7 @@ class ViewTests(TestCase):
         self.assertEqual(cache.get(f"tus-uploads/{resource_id}/offset"), 0)
 
     def test_patch_with_unknown_resource_id(self):
-        response = self.do_patch(Client(), "unknown", b"abc", offset=0)
+        response = self.do_patch(Client(), UNKNOWN_ID, b"abc", offset=0)
         self.assertEqual(response.status_code, 410)
 
     def test_post_without_filename(self):
@@ -813,6 +914,7 @@ class ViewTests(TestCase):
 
         for upload_metadata in [
             f"{valid_metadata},fieldName abc",  # invalid base64 padding
+            f"{valid_metadata},fieldName !!YQ==!!",  # invalid base64 characters
             f"{valid_metadata},fieldName {invalid_utf8}",
         ]:
             with self.subTest(upload_metadata=upload_metadata):
@@ -831,7 +933,16 @@ class ViewTests(TestCase):
         client = Client()
         resource_id = self.do_post(client, upload_length=3)
 
-        for upload_offset in ["", "abc", "-1", "1.5", " 0", "+0", "\u00b2"]:
+        for upload_offset in [
+            "",
+            "abc",
+            "-1",
+            "1.5",
+            " 0",
+            "+0",
+            "\u00b2",
+            "9" * 5000,
+        ]:
             with self.subTest(upload_offset=upload_offset):
                 response = self.do_patch(
                     client,
@@ -961,8 +1072,22 @@ class ViewTests(TestCase):
         self.assertFalse(get_upload_path().joinpath(resource_id).exists())
 
     def test_delete_with_unknown_resource_id(self):
-        response = Client().delete("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0")
+        response = Client().delete(f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0")
         self.assertEqual(response.status_code, 204)
+
+    def test_delete_does_not_delete_other_files(self):
+        for filename, status_code in [("other.txt", 404), (UNKNOWN_ID, 204)]:
+            with self.subTest(filename=filename):
+                path = get_upload_path().joinpath(filename)
+                path.write_bytes(b"abc")
+                self.addCleanup(path.unlink, missing_ok=True)
+
+                response = Client().delete(
+                    f"/upload/{filename}", HTTP_TUS_RESUMABLE="1.0.0"
+                )
+
+                self.assertEqual(response.status_code, status_code)
+                self.assertEqual(path.read_bytes(), b"abc")
 
     def test_delete_releases_lock(self):
         client = Client()
@@ -1021,12 +1146,12 @@ class ViewTests(TestCase):
         self.assertEqual(cache.get(lock_key), "patch-request")
 
     def test_unsupported_method(self):
-        response = Client().get("/upload/unknown")
+        response = Client().get(f"/upload/{UNKNOWN_ID}")
         self.assertEqual(response.status_code, 405)
 
     def test_options(self):
         # An OPTIONS request doesn't need a Tus-Resumable header
-        for url in ["/upload/", "/upload/unknown"]:
+        for url in ["/upload/", f"/upload/{UNKNOWN_ID}"]:
             with self.subTest(url=url):
                 response = Client().options(url)
 
@@ -1112,12 +1237,15 @@ class ViewTests(TestCase):
 
         # A HEAD response has no body
         self.assertEqual(
-            client.head("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0").status_code, 403
+            client.head(
+                f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0"
+            ).status_code,
+            403,
         )
 
         for response in [
-            client.delete("/upload/unknown", HTTP_TUS_RESUMABLE="1.0.0"),
-            self.do_patch(client, "unknown", b"abc", offset=0),
+            client.delete(f"/upload/{UNKNOWN_ID}", HTTP_TUS_RESUMABLE="1.0.0"),
+            self.do_patch(client, UNKNOWN_ID, b"abc", offset=0),
         ]:
             self.assertEqual(response.status_code, 403)
             self.assertEqual(response.json(), {"status": "permission denied"})
@@ -1125,7 +1253,7 @@ class ViewTests(TestCase):
     @override_settings(FILE_FORM_MUST_LOGIN=True)
     def test_must_login_does_not_change_unsupported_method(self):
         self.assertEqual(Client().get("/upload/").status_code, 405)
-        self.assertEqual(Client().get("/upload/unknown").status_code, 405)
+        self.assertEqual(Client().get(f"/upload/{UNKNOWN_ID}").status_code, 405)
 
     @override_settings(FILE_FORM_MUST_LOGIN=True)
     def test_upload_when_logged_in(self):

@@ -6,13 +6,18 @@ from botocore.exceptions import ClientError
 from django.http import QueryDict
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from django_file_form.signature import sign_placeholder
 from django_file_form.uploaded_file import (
     MissingS3UploadedFile,
     PlaceholderUploadedFile,
     S3UploadedFileWithId,
 )
 from django_file_form.widgets.form_data import FormData
-from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
+from django_file_form_example.tests.utils.mock_s3 import (
+    BUCKET_NAME,
+    MockS3Mixin,
+    sign_content,
+)
 
 
 def create_form_data(uploads=None, metadata=None, field_name="input_file"):
@@ -33,6 +38,7 @@ PLACEHOLDER_UPLOAD = {
     "type": "placeholder",
     "id": "id1",
     "name": "placeholder1.txt",
+    "signature": sign_placeholder("id1", "placeholder1.txt", 1024),
     "size": 1024,
 }
 
@@ -135,6 +141,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                     "id": "id1",
                     "name": "temp_uploads/dir1/test.txt",
                     "original_name": "test.txt",
+                    "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                     "size": 3,
                 }
             ],
@@ -154,6 +161,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                 "id": "id1",
                 "name": "temp_uploads/dir1/test.txt",
                 "original_name": "test.txt",
+                "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                 "size": 3,
                 "type": "s3",
             },
@@ -175,6 +183,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                         "id": "id1",
                         "name": "temp_uploads/dir1/test.txt",
                         "original_name": "test.txt",
+                        "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                         "size": 3,
                     }
                 ]
@@ -191,6 +200,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                     "id": "id1",
                     "name": name,
                     "original_name": "test.txt",
+                    "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                     "size": 3,
                 }
             ],
@@ -226,6 +236,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                         "id": "id1",
                         "name": "temp_uploads/dir1/test.txt",
                         "original_name": "test.txt",
+                        "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                         "size": 3,
                     }
                 ]

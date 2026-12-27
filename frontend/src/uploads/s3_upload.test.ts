@@ -37,7 +37,7 @@ const server = setupServer(
     HttpResponse.json({}, { headers: { ...corsHeaders, ETag: "etag1" } })
   ),
   http.post("http://s3_endpoint.net/upload-id-1/complete", () =>
-    HttpResponse.json({})
+    HttpResponse.json({ signature: "signature1" })
   ),
   http.delete("http://s3_endpoint.net/upload-id-1", () => HttpResponse.json({}))
 );
@@ -197,18 +197,20 @@ describe("getInitialFile", () => {
       id: "",
       name: "",
       original_name: "file.txt",
+      signature: "",
       size: 8,
       type: "s3"
     });
   });
 
-  test("returns the key and the upload id when the file is uploaded", async () => {
+  test("returns the key, the upload id and the signature when the file is uploaded", async () => {
     const s3Upload = await startUpload();
 
     expect(s3Upload.getInitialFile()).toStrictEqual({
       id: "upload-id-1",
       name: "test-key-1",
       original_name: "file.txt",
+      signature: "signature1",
       size: 8,
       type: "s3"
     });
@@ -253,7 +255,10 @@ describe("start", () => {
     expect(onProgress).toHaveBeenLastCalledWith(8, 8);
   });
 
-  test("uploads a file of exactly the chunk size in one part", async () => {
+  test.each([
+    { description: "an empty file", size: 0 },
+    { description: "a file of exactly the chunk size", size: 5 * MB }
+  ])("uploads $description in one part", async ({ size }) => {
     const partRequest = vi.fn();
     let completedParts: unknown = null;
 
@@ -274,11 +279,11 @@ describe("start", () => {
       )
     );
 
-    const file = new File([new Uint8Array(5 * MB)], "file.txt");
+    const file = new File([new Uint8Array(size)], "file.txt");
 
     await startUpload(file);
 
-    expect(partRequest).toHaveBeenCalledExactlyOnceWith(5 * MB);
+    expect(partRequest).toHaveBeenCalledExactlyOnceWith(size);
     expect(completedParts).toStrictEqual({
       parts: [{ ETag: "etag1", PartNumber: 1 }]
     });

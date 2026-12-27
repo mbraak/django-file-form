@@ -58,6 +58,10 @@ for f in self.cleaned_data["my_field"]:
 # ...
 ```
 
+The server signs the ID, name and size of a placeholder with your `SECRET_KEY`. The form isn't valid if
+a user changes them or adds another placeholder. The signature doesn't say to which form or user the
+placeholder belongs, so check that `f.file_id` belongs to the object that is edited before you use it.
+
 ## Upload directly to AWS S3
 
 `django-file-form` supports upload directly to AWS S3 compatible storages. The files will be uploaded
@@ -107,18 +111,17 @@ form to inform the frontend to use the AJAX uploader for S3. The files will be
 uploaded to
 
 ```
-${FILE_FORM_UPLOAD_DIR}/${s3_upload_dir}/
+${FILE_FORM_UPLOAD_DIR}/${s3_upload_dir}/${random string}/${filename}
 ```
 
 in the specified S3 bucket, where `s3_upload_dir` can be empty or a directory
-specific to user or form to avoid conflicts on the AWS side. If the object
-already exists in the S3 bucket, a random string will be added to filename.
+specific to user or form. The random string makes sure that files with the same name
+don't overwrite each other.
 
 After form submission, the files will be returned as customized `S3Boto3StorageFile`
 objects with `S3Boto3Storage` as its underlying storage. The objects will have attributes
 `is_s3direct=True`, `is_placeholder=False`, and `original_name` which is the
-name of the file that was uploaded that can be different from the basename
-of the object on S3 (`f.name`). Reading from these objects will download the files
+name of the file that was uploaded. The key of the object on S3 is `f.name`. Reading from these objects will download the files
 from S3.
 
 If an uploaded file isn't in the bucket anymore, the form field gives a validation error with
@@ -127,6 +130,87 @@ or deleted the file. Note that S3 only reports that a file is missing if your cr
 `s3:ListBucket` permission. Without it, S3 responds with `403 Forbidden`, which is still raised as
 a `ClientError`.
 
+When an upload is completed, the server signs the key and the `ETag` of the file with your
+`SECRET_KEY`. The form only accepts files with a valid signature, so a user can't get another file
+in the bucket by changing the key in the form. A file without a valid signature gives the same
+`file_not_found` error.
+
+### Content type
+
+The browser sends the content type of the file. For types that can contain scripts, such as HTML, SVG
+and XML, the file is stored in S3 as `application/octet-stream`. Browsers then download the file
+instead of opening it. This also applies to missing or invalid types.
+
+This only applies to files that the browser uploads directly to S3, and only to the uploaded file in
+`FILE_FORM_UPLOAD_DIR`:
+
+- If you save the file to another storage, that storage sets the content type; for example, based on
+  the file extension.
+- Without JavaScript, the file is part of the form post. If you save it to S3 with `django-storages`,
+  it keeps the content type from the browser, such as `text/html`. A user can always post the form
+  this way.
+
+So check the type of the files yourself if you serve them from a trusted domain, or let the browser
+download them. For example, this storage adds a `Content-Disposition` header to the response of
+presigned URLs:
+
+```python
+from storages.backends.s3boto3 import S3Boto3Storage
+
+
+class DownloadS3Storage(S3Boto3Storage):
+    def url(self, name, parameters=None, expire=None, http_method=None):
+        parameters = {"ResponseContentDisposition": "attachment", **(parameters or {})}
+        return super().url(name, parameters, expire, http_method)
+```
+
+This doesn't work for URLs without a signature; for example, if you use `AWS_S3_CUSTOM_DOMAIN` or
+set `AWS_QUERYSTRING_AUTH` to `False`.
+
+### Clean up unused files in S3
+
+The `delete_unused_files` command doesn't delete files that are uploaded directly to S3. Use a
+[lifecycle configuration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)
+on the bucket instead:
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "abort-incomplete-uploads",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "temp_uploads/" },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
+      "ID": "delete-unused-files",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "temp_uploads/" },
+      "Expiration": { "Days": 2 }
+    }
+  ]
+}
+```
+
+- Change `temp_uploads/` to your `FILE_FORM_UPLOAD_DIR`, including the slash at the end.
+- The first rule deletes the parts of uploads that are never completed. You don't see these parts in
+  the list of files, but you do pay for them. `FILE_FORM_MAX_UPLOAD_SIZE` doesn't limit them,
+  because the real size is only checked when an upload is completed.
+- The second rule deletes uploaded files; for example, when the form is never submitted. **Only use
+  this rule if your code copies or moves the files to another directory when the form is saved.**
+  Otherwise, it also deletes the files that you want to keep.
+
+You can add the rules in the S3 console, or save the configuration as `lifecycle.json` and use the
+AWS command line. This command replaces all existing lifecycle rules of the bucket, so check those first:
+
+```shell
+aws s3api get-bucket-lifecycle-configuration --bucket my-bucket
+aws s3api put-bucket-lifecycle-configuration --bucket my-bucket \
+  --lifecycle-configuration file://lifecycle.json
+```
+
+Other S3 compatible storages can support different rules; see their documentation.
+
 ## Accept attribute
 
 You can add an accept attribute to the file input using the `accept` parameter on `UploadedFileField`:
@@ -134,6 +218,20 @@ You can add an accept attribute to the file input using the `accept` parameter o
 ```
 file = UploadedFileField(accept='image/*,.pdf')
 ```
+
+## Maximum number of files
+
+Use the `max_files` parameter of `MultipleUploadedFileField` to limit the number of files:
+
+```python
+input_file = MultipleUploadedFileField(max_files=5)
+```
+
+- The default is `None`: no maximum.
+- The existing files and placeholders are also counted.
+- The number of files is checked when the form is submitted. The files are already uploaded then, so this doesn't limit how many files a user can upload to the server.
+- If there are already too many files, the form is still valid when the user doesn't add files.
+- Use the `too_many_files` key of `error_messages` to change the message; `{max}` is replaced by the maximum.
 
 ## Additional file metadata
 

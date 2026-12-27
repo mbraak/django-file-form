@@ -5,13 +5,19 @@
     "ajaxuploader",
     "cancelable",
     "csrfmiddlewaretoken",
+    "derandomize",
     "describedby",
     "formtools",
+    "jscript",
     "labelledby",
+    "livescript",
     "nocase",
+    "officedocument",
+    "openxmlformats",
     "redef",
     "resumable",
     "typehint",
-    "valuenow"
+    "valuenow",
+    "wordprocessingml"
   ]
 }
