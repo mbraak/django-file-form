@@ -157,7 +157,10 @@ class S3RequestTests(SimpleTestCase):
 
     @given(
         st.binary()
-        | (json_values | json_objects_with("contentType", "filename", "s3UploadDir"))
+        | (
+            json_values
+            | json_objects_with("contentType", "filename", "fileSize", "s3UploadDir")
+        )
         .map(json.dumps)
         .map(str.encode)
     )
@@ -169,6 +172,7 @@ class S3RequestTests(SimpleTestCase):
             self.assertIsInstance(result["contentType"], str)
             self.assertIsInstance(result["filename"], str)
             self.assertNotEqual(result["filename"], "")
+            self.assertGreaterEqual(result["fileSize"] or 0, 0)
 
     @given(
         st.binary()

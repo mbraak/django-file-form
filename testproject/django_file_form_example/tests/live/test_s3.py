@@ -187,6 +187,25 @@ class S3TestCase(BaseLiveTestCase):
         )
         self.assertEqual(read_file(example2.files.all()[0].input_file), b"content1")
 
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=10)
+    def test_file_too_large(self):
+        page = self.page
+        page.open("/s3multiple")
+
+        large_file = page.create_temp_file("a" * 11)
+        small_file = page.create_temp_file("a" * 10)
+
+        page.upload_using_js(large_file)
+        el = page.find_upload_element(extra_class="dff-upload-fail")
+        self.assertEqual(
+            el.find_element(By.CSS_SELECTOR, ".dff-error").text,
+            "File is too large. The maximum size is 10 bytes.",
+        )
+
+        page.upload_using_js(small_file)
+        page.find_upload_success(small_file, upload_index=1)
+        self.assertEqual(len(list(self.bucket.objects.all())), 1)
+
     def test_missing_file(self):
         page = self.page
         page.open("/s3multiple")

@@ -5,6 +5,7 @@ import AcceptedFileTypes from "./accepted_file_types.ts";
 import DropArea from "./drop_area.ts";
 import RenderUploadFile from "./render_upload_file.ts";
 import S3Upload from "./uploads/s3_upload.ts";
+import { RequestError } from "./uploads/s3_utils.ts";
 import TusUpload from "./uploads/tus_upload.ts";
 import { getExceededMaxSize } from "./uploads/tus_utils.ts";
 import { createUploadedFile } from "./uploads/uploaded_file.ts";
@@ -299,7 +300,10 @@ class FileField {
   };
 
   handleError = (upload: BaseUpload, error: unknown): void => {
-    const maxSize = getExceededMaxSize(error, upload.getSize());
+    const maxSize =
+      error instanceof RequestError
+        ? error.maxSize
+        : getExceededMaxSize(error, upload.getSize());
 
     this.renderer.setError(upload.uploadIndex, maxSize);
 

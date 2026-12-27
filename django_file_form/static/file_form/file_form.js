@@ -611,9 +611,12 @@
 
   // A response with an error status from the S3 views of django-file-form
   class RequestError extends Error {
+    // The maximum upload size in bytes, if the file is larger than that
+    _maxSize;
     _status;
-    constructor(status) {
+    constructor(status, maxSize) {
       super(`S3 upload request failed with status ${status.toString()}`);
+      this._maxSize = maxSize;
       this._status = status;
     }
   }
@@ -625,10 +628,25 @@
   // - fetch rejects with a TypeError on a network error
   const isRetryableRequestError = error => error instanceof RequestError ? isRetryableStatus(error._status) : error instanceof TypeError;
 
+  // A proxy can also respond with 413, but then the maximum size is unknown
+  const getMaxSize = async response => {
+    if (response.status !== 413) {
+      return undefined;
+    }
+    try {
+      const {
+        maxSize
+      } = await response.json();
+      return typeof maxSize === "number" ? maxSize : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   // Reject if the response has an error status; otherwise return the JSON data
   const getJsonData = async response => {
     if (!response.ok) {
-      throw new RequestError(response.status);
+      throw new RequestError(response.status, await getMaxSize(response));
     }
     return await response.json();
   };
@@ -685,6 +703,7 @@
       body: JSON.stringify({
         contentType: file.type,
         filename: file.name,
+        fileSize: file.size,
         s3UploadDir: s3UploadDir
       }),
       headers: headers,
@@ -2968,7 +2987,7 @@
       }
     };
     _handleError = (upload, error) => {
-      const maxSize = getExceededMaxSize(error, upload.getSize());
+      const maxSize = error instanceof RequestError ? error._maxSize : getExceededMaxSize(error, upload.getSize());
       this._renderer._setError(upload.uploadIndex, maxSize);
       if (maxSize == null) {
         this._renderer._announce("Upload failed: {filename}", upload.displayName);
