@@ -8,7 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
 from django.db.models.fields.files import FieldFile
 
-from .s3_multipart.signature import sign_s3_file
+from .signature import sign_placeholder, sign_s3_file
 
 # Upload data that is exchanged with the frontend as JSON in the '<field>-uploads'
 # input. Keep these in sync with the InitialFile types in
@@ -25,8 +25,11 @@ class InitialExistingFile(TypedDict):
 
 
 class InitialPlaceholderFile(TypedDict):
-    id: str
+    # Can be the primary key of a model
+    id: int | str
     name: str
+    # Proves that the placeholder comes from the server; see sign_placeholder
+    signature: str
     size: int
     type: Literal["placeholder"]
 
@@ -60,12 +63,12 @@ class PlaceholderUploadedFile:
     def __init__(
         self,
         name: str,
-        file_id: str | None = None,
+        file_id: int | str | None = None,
         size: int | None = None,
         metadata: Any = None,
     ) -> None:
         self.name = name
-        self.file_id = file_id or uuid.uuid4().hex
+        self.file_id: int | str = file_id or uuid.uuid4().hex
         if size is None:
             self.size = os.path.getsize(self.name)
         else:
@@ -79,6 +82,7 @@ class PlaceholderUploadedFile:
         return {
             "id": self.file_id,
             "name": self.name,
+            "signature": sign_placeholder(self.file_id, self.name, self.size),
             "size": self.size,
             "type": "placeholder",
         }

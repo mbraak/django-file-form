@@ -3,7 +3,11 @@ from collections.abc import Mapping
 from functools import cached_property
 from typing import Any
 
-from django_file_form.s3_multipart.signature import get_signed_etag, is_same_etag
+from django_file_form.signature import (
+    get_signed_etag,
+    is_same_etag,
+    is_valid_placeholder,
+)
 from django_file_form.uploaded_file import (
     InitialFile,
     InitialS3File,
@@ -75,21 +79,23 @@ def is_valid_upload(upload: Any) -> bool:
 
     if upload_type in ("existing", "tus"):
         return True
+    elif upload_type == "placeholder":
+        # This makes the form invalid. Ignoring the placeholder would be the same as
+        # removing the file.
+        return is_valid_placeholder(upload)
+    elif upload_type == "s3":
+        size = upload.get("size")
 
-    size = upload.get("size")
-
-    if (
-        not isinstance(upload.get("id"), str)
-        or not isinstance(size, int)
-        # bool is a subclass of int
-        or isinstance(size, bool)
-    ):
-        return False
-
-    if upload_type == "s3":
-        return isinstance(upload.get("original_name"), str)
+        # The signature is checked in parse_s3_upload
+        return (
+            isinstance(upload.get("id"), str)
+            and isinstance(upload.get("original_name"), str)
+            and isinstance(size, int)
+            # bool is a subclass of int
+            and not isinstance(size, bool)
+        )
     else:
-        return bool(upload_type == "placeholder")
+        return False
 
 
 def parse_uploads(raw_data: str | None) -> list[InitialFile]:

@@ -6,6 +6,7 @@ from botocore.exceptions import ClientError
 from django.http import QueryDict
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from django_file_form.signature import sign_placeholder
 from django_file_form.uploaded_file import (
     MissingS3UploadedFile,
     PlaceholderUploadedFile,
@@ -37,6 +38,7 @@ PLACEHOLDER_UPLOAD = {
     "type": "placeholder",
     "id": "id1",
     "name": "placeholder1.txt",
+    "signature": sign_placeholder("id1", "placeholder1.txt", 1024),
     "size": 1024,
 }
 

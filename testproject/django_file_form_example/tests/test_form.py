@@ -15,6 +15,7 @@ from django.utils.translation import override
 from django_file_form.fields import MultipleUploadedFileField, UploadedFileField
 from django_file_form.forms import FileFormMixin
 from django_file_form.models import TemporaryUploadedFile
+from django_file_form.signature import sign_placeholder
 from django_file_form.uploaded_file import PlaceholderUploadedFile, UploadedTusFile
 from django_file_form.widgets import UploadWidget
 from django_file_form_example.models import Example, Example2, ExampleFile
@@ -490,6 +491,7 @@ class FileFormMixinTests(TestCase):
                             "type": "placeholder",
                             "id": "id1",
                             "name": "placeholder1.txt",
+                            "signature": sign_placeholder("id1", "placeholder1.txt", 3),
                             "size": 3,
                         }
                     ]
@@ -517,6 +519,7 @@ class FileFormMixinTests(TestCase):
                 {
                     "id": "id1",
                     "name": "placeholder1.txt",
+                    "signature": sign_placeholder("id1", "placeholder1.txt", 3),
                     "size": 3,
                     "type": "placeholder",
                 }
@@ -541,6 +544,7 @@ class FileFormMixinTests(TestCase):
                 {
                     "id": "id1",
                     "name": "placeholder1.txt",
+                    "signature": sign_placeholder("id1", "placeholder1.txt", 3),
                     "size": 3,
                     "type": "placeholder",
                 }
@@ -717,6 +721,54 @@ class InvalidUploadsTests(TestCase):
                     self.assertIn("Enter a valid JSON.", form.as_p())
 
 
+class PlaceholderTests(TestCase):
+    def create_form(self, uploads):
+        return TestForm(
+            data={"attachments-uploads": json.dumps(uploads)},
+            initial={"attachments": self.placeholders},
+        )
+
+    def setUp(self):
+        super().setUp()
+
+        self.placeholders = [
+            # The id can be the primary key of a model
+            PlaceholderUploadedFile("a.txt", file_id=1, size=3),
+            PlaceholderUploadedFile("b.txt", file_id="id2", size=4),
+        ]
+        self.uploads = [p.get_initial_data() for p in self.placeholders]
+
+    def test_unchanged_placeholders(self):
+        form = self.create_form(self.uploads)
+
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_forged_placeholder(self):
+        [upload, other] = self.uploads
+        without_signature = {k: v for k, v in upload.items() if k != "signature"}
+
+        for forged in [
+            {**upload, "name": "/etc/passwd"},
+            {**upload, "id": 2},
+            {**upload, "size": 1},
+            {**upload, "signature": other["signature"]},
+            {**upload, "signature": ""},
+            {**upload, "signature": None},
+            {**upload, "signature": "abc:\ud800"},
+            {**upload, "signature": sign_content("a.txt", b"abc")},
+            without_signature,
+        ]:
+            with self.subTest(forged=forged):
+                form = self.create_form([forged, other])
+
+                self.assertFalse(form.is_valid())
+                self.assertTrue(form.has_error("attachments-uploads", "invalid"))
+                # The original files are still there when the form is rendered again
+                self.assertEqual(
+                    json.loads(form["attachments-uploads"].value()), self.uploads
+                )
+
+
 class MissingS3FileTests(MockS3Mixin, TestCase):
     def setUp(self):
         super().setUp()
@@ -792,6 +844,7 @@ class MissingS3FileTests(MockS3Mixin, TestCase):
             {**secret, "signature": None},
             {**secret, "signature": ["abc"]},
             {**secret, "signature": "abc:def"},
+            {**secret, "signature": "abc:\ud800"},
             {**secret, "signature": Signer().sign_object({"key": secret["name"]})},
         ]:
             with (

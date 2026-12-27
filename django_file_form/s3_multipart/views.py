@@ -9,8 +9,8 @@ from django.http import HttpRequest, HttpResponseBase, JsonResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from django_file_form.django_util import P, View, permission_required
+from django_file_form.signature import sign_s3_file
 
-from .signature import sign_s3_file
 from .utils import file_form_upload_dir, get_available_name, get_storage
 
 logger = logging.getLogger(__name__)

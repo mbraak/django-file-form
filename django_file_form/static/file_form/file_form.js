@@ -2645,6 +2645,7 @@
   }
   class PlaceholderFile extends BaseUploadedFile {
     _id;
+    _signature;
     constructor(initialFile, uploadIndex) {
       super({
         _name: initialFile.name,
@@ -2653,6 +2654,7 @@
         _uploadIndex: uploadIndex
       });
       this._id = initialFile.id;
+      this._signature = initialFile.signature;
     }
     getId() {
       return undefined;
@@ -2661,6 +2663,7 @@
       return {
         id: this._id,
         name: this.name,
+        signature: this._signature,
         size: this._size,
         type: "placeholder"
       };

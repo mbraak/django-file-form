@@ -58,6 +58,10 @@ for f in self.cleaned_data["my_field"]:
 # ...
 ```
 
+The server signs the ID, name and size of a placeholder with your `SECRET_KEY`. The form isn't valid if
+a user changes them or adds another placeholder. The signature doesn't say to which form or user the
+placeholder belongs, so check that `f.file_id` belongs to the object that is edited before you use it.
+
 ## Upload directly to AWS S3
 
 `django-file-form` supports upload directly to AWS S3 compatible storages. The files will be uploaded

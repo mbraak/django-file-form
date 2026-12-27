@@ -13,8 +13,9 @@ export type InitialFile =
   | InitialTusFile;
 
 export interface InitialPlaceholderFile {
-  id: string;
+  id: number | string;
   name: string;
+  signature: string;
   size: number;
   type: "placeholder";
 }
