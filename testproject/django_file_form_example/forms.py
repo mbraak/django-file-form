@@ -104,12 +104,10 @@ class S3MultipleExampleForm(BaseForm):
             try:
                 assert f.is_s3direct
 
-                # FILE_FORM_UPLOAD_DIR/s3_upload_dir/basename_RANDOM.ext
-                basename = os.path.splitext(os.path.basename(f.name))[0]
+                # FILE_FORM_UPLOAD_DIR/s3_upload_dir/RANDOM/basename.ext
+                assert os.path.basename(f.name) == f.original_name
 
-                # basename.ext
                 original_basename = os.path.splitext(f.original_name)[0]
-                assert basename.startswith(original_basename)
 
                 # download from S3
                 example_file = ExampleFile(example=example)

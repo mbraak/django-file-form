@@ -111,18 +111,17 @@ form to inform the frontend to use the AJAX uploader for S3. The files will be
 uploaded to
 
 ```
-${FILE_FORM_UPLOAD_DIR}/${s3_upload_dir}/
+${FILE_FORM_UPLOAD_DIR}/${s3_upload_dir}/${random string}/${filename}
 ```
 
 in the specified S3 bucket, where `s3_upload_dir` can be empty or a directory
-specific to user or form to avoid conflicts on the AWS side. If the object
-already exists in the S3 bucket, a random string will be added to filename.
+specific to user or form. The random string makes sure that files with the same name
+don't overwrite each other.
 
 After form submission, the files will be returned as customized `S3Boto3StorageFile`
 objects with `S3Boto3Storage` as its underlying storage. The objects will have attributes
 `is_s3direct=True`, `is_placeholder=False`, and `original_name` which is the
-name of the file that was uploaded that can be different from the basename
-of the object on S3 (`f.name`). Reading from these objects will download the files
+name of the file that was uploaded. The key of the object on S3 is `f.name`. Reading from these objects will download the files
 from S3.
 
 If an uploaded file isn't in the bucket anymore, the form field gives a validation error with
