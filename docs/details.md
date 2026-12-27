@@ -141,9 +141,31 @@ The browser sends the content type of the file. For types that can contain scrip
 and XML, the file is stored in S3 as `application/octet-stream`. Browsers then download the file
 instead of opening it. This also applies to missing or invalid types.
 
-This only applies to the uploaded file in `FILE_FORM_UPLOAD_DIR`. If you save the file to another
-storage, that storage sets the content type; for example, based on the file extension. So check the
-type of the files yourself if you serve them from a trusted domain.
+This only applies to files that the browser uploads directly to S3, and only to the uploaded file in
+`FILE_FORM_UPLOAD_DIR`:
+
+- If you save the file to another storage, that storage sets the content type; for example, based on
+  the file extension.
+- Without JavaScript, the file is part of the form post. If you save it to S3 with `django-storages`,
+  it keeps the content type from the browser, such as `text/html`. A user can always post the form
+  this way.
+
+So check the type of the files yourself if you serve them from a trusted domain, or let the browser
+download them. For example, this storage adds a `Content-Disposition` header to the response of
+presigned URLs:
+
+```python
+from storages.backends.s3boto3 import S3Boto3Storage
+
+
+class DownloadS3Storage(S3Boto3Storage):
+    def url(self, name, parameters=None, expire=None, http_method=None):
+        parameters = {"ResponseContentDisposition": "attachment", **(parameters or {})}
+        return super().url(name, parameters, expire, http_method)
+```
+
+This doesn't work for URLs without a signature; for example, if you use `AWS_S3_CUSTOM_DOMAIN` or
+set `AWS_QUERYSTRING_AUTH` to `False`.
 
 ### Clean up unused files in S3
 
