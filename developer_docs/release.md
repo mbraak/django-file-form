@@ -30,6 +30,9 @@ The release requires a trusted publisher setup on pypi.org.
    - Issue #1234: describe the change.
    ```
 
+   This entry is also used as the text of the GitHub release. The release fails
+   if there is no entry for the version.
+
 4. If support for a Django or Python version was added or dropped, also update:
    - The classifiers in `pyproject.toml`
    - The supported versions in `docs/index.md`
@@ -60,10 +63,11 @@ you push step 5.
 
 1. **Build**: checks that the tag equals the version in `pyproject.toml`,
    rebuilds the JavaScript bundle with `npm run build`, builds the wheel and
-   sdist with `uv build`, and validates them with `twine check`.
+   sdist with `uv build`, and validates them with `twine check`. It also gets
+   the release notes from `docs/changelog.md`.
 2. **Publish to PyPI**: uploads the wheel and sdist using trusted publishing.
 3. **Create GitHub release**: creates a release for the tag with
-   auto-generated notes and the built files attached.
+   the changelog entry as its text and the built files attached.
 
 ## Package contents
 
