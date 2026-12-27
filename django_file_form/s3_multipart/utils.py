@@ -53,19 +53,32 @@ def get_storage() -> S3Boto3Storage:
 
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 
+# A type or subtype, such as "image" or "svg+xml"
+CONTENT_TYPE_NAME = re.compile(r"[a-z0-9][a-z0-9!#$&^_.+-]*")
+
 # A browser can run scripts in a file with one of these types, or guess the type from the
-# content of the file
-UNSAFE_CONTENT_TYPE = re.compile(
-    r"""
-    text/(html|xml|xsl)
-    | application/xml
-    | .*\+xml                          # for example, image/svg+xml
-    | .*/.*(javascript|ecmascript|jscript|livescript).*
-    | multipart/.*
-    | (unknown|application)/unknown
-    """,
-    re.VERBOSE,
-)
+# content of the file. See also is_unsafe_content_type.
+UNSAFE_CONTENT_TYPES = {
+    "application/unknown",
+    "application/xml",
+    "text/html",
+    "text/xml",
+    "text/xsl",
+    "unknown/unknown",
+}
+
+# For example, text/javascript, application/x-javascript and text/javascript1.5
+SCRIPT_NAMES = ("ecmascript", "javascript", "jscript", "livescript")
+
+
+def is_unsafe_content_type(main_type: str, subtype: str) -> bool:
+    return (
+        f"{main_type}/{subtype}" in UNSAFE_CONTENT_TYPES
+        or main_type == "multipart"
+        # For example, image/svg+xml
+        or subtype.endswith("+xml")
+        or any(name in subtype for name in SCRIPT_NAMES)
+    )
 
 
 def get_safe_content_type(content_type: str) -> str:
@@ -78,14 +91,16 @@ def get_safe_content_type(content_type: str) -> str:
     """
     media_type = content_type.partition(";")[0].strip().lower()
 
+    main_type, _, subtype = media_type.partition("/")
+
     # Browsers also guess the type if it's invalid. A comma isn't allowed, because
     # browsers can use the last type of a list.
-    if not re.fullmatch(
-        r"[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*", media_type
+    if not CONTENT_TYPE_NAME.fullmatch(main_type) or not CONTENT_TYPE_NAME.fullmatch(
+        subtype
     ):
         return DEFAULT_CONTENT_TYPE
 
-    if UNSAFE_CONTENT_TYPE.fullmatch(media_type):
+    if is_unsafe_content_type(main_type, subtype):
         return DEFAULT_CONTENT_TYPE
 
     return media_type
