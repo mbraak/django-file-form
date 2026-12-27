@@ -91,6 +91,98 @@ class FormTests(TestCase):
         )
 
 
+class MaxFilesTests(TestCase):
+    message = "Too many files. The maximum number of files is 2."
+
+    def setUp(self):
+        super().setUp()
+
+        self.existing = [
+            ExampleFile(input_file=f"example/{i}.txt").input_file for i in range(3)
+        ]
+        self.placeholders = [
+            PlaceholderUploadedFile(f"{i}.txt", size=1) for i in range(3)
+        ]
+        self.new = [SimpleUploadedFile(f"new{i}.txt", b"abc") for i in range(3)]
+
+    def assert_too_many_files(self, field, data, initial=None):
+        with self.assertRaises(ValidationError) as cm:
+            field.clean(data, initial)
+
+        self.assertEqual(cm.exception.messages, [self.message])
+        self.assertEqual(cm.exception.code, "too_many_files")
+
+    def test_new_files(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        self.assertEqual(field.clean(self.new[:2]), self.new[:2])
+        self.assert_too_many_files(field, self.new)
+
+    def test_counts_existing_files_and_placeholders(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        self.assertEqual(len(field.clean(self.new[:1], self.existing[:1])), 2)
+        self.assert_too_many_files(field, self.new[:1], self.existing[:2])
+        self.assert_too_many_files(field, self.placeholders[:2] + self.new[:1])
+
+    def test_too_many_existing_files(self):
+        """The form can be saved if the user doesn't add files"""
+        field = MultipleUploadedFileField(max_files=2)
+
+        self.assertEqual(field.clean([], self.existing), self.existing)
+        self.assertEqual(field.clean(self.placeholders), self.placeholders)
+
+    def test_without_maximum(self):
+        self.assertEqual(MultipleUploadedFileField().clean(self.new), self.new)
+
+    def test_no_files(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        with self.assertRaisesMessage(ValidationError, "This field is required."):
+            field.clean([])
+
+    def test_custom_message(self):
+        field = MultipleUploadedFileField(
+            max_files=2, error_messages={"too_many_files": "Max {max}!"}
+        )
+
+        with self.assertRaisesMessage(ValidationError, "Max 2!"):
+            field.clean(self.new)
+
+    def test_translations(self):
+        field = MultipleUploadedFileField(max_files=2)
+
+        for language in ["de", "es", "fi", "fr", "nl"]:
+            with (
+                self.subTest(language=language),
+                override(language),
+                self.assertRaises(ValidationError) as cm,
+            ):
+                field.clean(self.new)
+
+            [message] = cm.exception.messages
+            self.assertIn("2", message)
+            self.assertNotEqual(message, self.message)
+
+    def test_form_with_tus_uploads(self):
+        class MaxFilesForm(FileFormMixin, Form):
+            attachments = MultipleUploadedFileField(max_files=2)
+
+        self.addCleanup(remove_test_files)
+
+        for i in range(3):
+            create_temporary_uploaded_file("form1", "attachments", f"{i}.txt", b"abc")
+
+        form = MaxFilesForm(data={"form_id": "form1"})
+        self.assertEqual(form.errors, {"attachments": [self.message]})
+
+        # The user removes a file and submits the form again
+        TemporaryUploadedFile.objects.all()[0].delete()
+
+        form = MaxFilesForm(data={"form_id": "form1"})
+        self.assertTrue(form.is_valid())
+
+
 class S3TestForm(TestForm):
     s3_upload_dir = "s3_dir"
 

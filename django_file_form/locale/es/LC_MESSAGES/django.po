@@ -70,3 +70,8 @@ msgstr "El archivo es demasiado grande. El tamaño máximo es {size}."
 #: fields.py
 msgid "File is no longer available. Please upload it again."
 msgstr "El archivo ya no está disponible. Vuelva a subirlo."
+
+#: fields.py
+#, python-brace-format
+msgid "Too many files. The maximum number of files is {max}."
+msgstr "Demasiados archivos. El número máximo de archivos es {max}."

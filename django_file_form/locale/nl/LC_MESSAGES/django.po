@@ -58,3 +58,8 @@ msgstr "Bestand is te groot. De maximale grootte is {size}."
 #: fields.py
 msgid "File is no longer available. Please upload it again."
 msgstr "Bestand is niet meer beschikbaar. Upload het opnieuw."
+
+#: fields.py
+#, python-brace-format
+msgid "Too many files. The maximum number of files is {max}."
+msgstr "Te veel bestanden. Het maximale aantal bestanden is {max}."
