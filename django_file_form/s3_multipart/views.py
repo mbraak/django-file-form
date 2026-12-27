@@ -76,7 +76,7 @@ def not_found_if_no_such_upload(view: View[P]) -> View[P]:
             if e.response.get("Error", {}).get("Code") != "NoSuchUpload":
                 raise
 
-            logger.info(f"S3 upload not found: {e}")
+            logger.info(f"S3 upload not found: {str(e)!r}")
             return JsonResponse({"status": "Upload not found"}, status=404)
 
     return wrapper
