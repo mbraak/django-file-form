@@ -23,6 +23,7 @@ export interface InitialS3File {
   id: string;
   name: string;
   original_name: string;
+  signature: string;
   size: number;
   type: "s3";
 }

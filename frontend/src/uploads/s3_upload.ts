@@ -58,6 +58,8 @@ class S3Upload extends BaseUpload {
   private retryDelays: number[];
   private retryTimeout?: ReturnType<typeof setTimeout>;
   private s3UploadDir: string;
+  // Set when the upload is completed
+  private signature: null | string;
   // Set when the upload is aborted or has failed; no more requests are started
   private stopped: boolean;
   private uploadId: null | string;
@@ -82,6 +84,7 @@ class S3Upload extends BaseUpload {
 
     this.key = null;
     this.uploadId = null;
+    this.signature = null;
     this.parts = [];
 
     // Do `this.createdPromise.then(OP)` to execute an operation `OP` _only_ if the
@@ -134,6 +137,7 @@ class S3Upload extends BaseUpload {
       id: this.uploadId ?? "",
       name: this.key ?? "",
       original_name: this.file.name,
+      signature: this.signature ?? "",
       size: this.file.size,
       type: "s3"
     };
@@ -171,7 +175,9 @@ class S3Upload extends BaseUpload {
         uploadId: upload.uploadId
       })
     ).then(
-      () => {
+      ({ signature }) => {
+        this.signature = signature;
+
         if (this.onSuccess) {
           this.onSuccess();
         }

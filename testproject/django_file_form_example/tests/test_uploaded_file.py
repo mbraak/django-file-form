@@ -11,7 +11,11 @@ from django_file_form.uploaded_file import (
     get_initial_data_from_uploaded_file,
 )
 from django_file_form_example.models import Example
-from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
+from django_file_form_example.tests.utils.mock_s3 import (
+    BUCKET_NAME,
+    MockS3Mixin,
+    sign_content,
+)
 from django_file_form_example.tests.utils.test_utils import remove_test_files
 
 
@@ -137,6 +141,7 @@ class S3UploadedFileTests(MockS3Mixin, TestCase):
                 "id": "id1",
                 "name": "temp_uploads/dir1/test.txt",
                 "original_name": "test.txt",
+                "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                 "size": 3,
                 "type": "s3",
             },

@@ -8,6 +8,8 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files import File, uploadedfile
 from django.db.models.fields.files import FieldFile
 
+from .s3_multipart.signature import sign_s3_file
+
 # Upload data that is exchanged with the frontend as JSON in the '<field>-uploads'
 # input. Keep these in sync with the InitialFile types in
 # frontend/src/uploads/base_upload.ts.
@@ -35,6 +37,9 @@ class InitialS3File(TypedDict):
     size: int
     type: Literal["s3"]
     original_name: NotRequired[str]
+    # Proves that the server gave the browser access to the file; see sign_s3_file.
+    # It's empty when the form is submitted before the upload is completed.
+    signature: NotRequired[str]
 
 
 class InitialTusFile(TypedDict):
@@ -82,7 +87,8 @@ class PlaceholderUploadedFile:
 class MissingS3UploadedFile:
     """
     An uploaded S3 file that is no longer in the bucket; for example, because the
-    form is submitted twice. The form field gives a validation error for it.
+    form is submitted twice. Also used for a file without a valid signature. The form
+    field gives a validation error for it.
     """
 
     def __init__(self, file_id: str, name: str, original_name: str, size: int) -> None:
@@ -167,6 +173,7 @@ try:
                 "id": self.file_id,
                 "name": self.name,
                 "original_name": self.original_name,
+                "signature": sign_s3_file(self.name, self.obj.e_tag),
                 "size": self.size,
                 "type": "s3",
             }

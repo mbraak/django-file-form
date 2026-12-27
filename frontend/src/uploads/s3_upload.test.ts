@@ -37,7 +37,7 @@ const server = setupServer(
     HttpResponse.json({}, { headers: { ...corsHeaders, ETag: "etag1" } })
   ),
   http.post("http://s3_endpoint.net/upload-id-1/complete", () =>
-    HttpResponse.json({})
+    HttpResponse.json({ signature: "signature1" })
   ),
   http.delete("http://s3_endpoint.net/upload-id-1", () => HttpResponse.json({}))
 );
@@ -197,18 +197,20 @@ describe("getInitialFile", () => {
       id: "",
       name: "",
       original_name: "file.txt",
+      signature: "",
       size: 8,
       type: "s3"
     });
   });
 
-  test("returns the key and the upload id when the file is uploaded", async () => {
+  test("returns the key, the upload id and the signature when the file is uploaded", async () => {
     const s3Upload = await startUpload();
 
     expect(s3Upload.getInitialFile()).toStrictEqual({
       id: "upload-id-1",
       name: "test-key-1",
       original_name: "file.txt",
+      signature: "signature1",
       size: 8,
       type: "s3"
     });

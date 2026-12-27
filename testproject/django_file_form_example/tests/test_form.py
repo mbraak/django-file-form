@@ -5,6 +5,7 @@ from unittest import mock
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.signing import Signer
 from django.forms import CharField, Form
 from django.forms.widgets import FILE_INPUT_CONTRADICTION
 from django.test import TestCase, override_settings
@@ -17,7 +18,11 @@ from django_file_form.models import TemporaryUploadedFile
 from django_file_form.uploaded_file import PlaceholderUploadedFile, UploadedTusFile
 from django_file_form.widgets import UploadWidget
 from django_file_form_example.models import Example, Example2, ExampleFile
-from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
+from django_file_form_example.tests.utils.mock_s3 import (
+    BUCKET_NAME,
+    MockS3Mixin,
+    sign_content,
+)
 from django_file_form_example.tests.utils.test_utils import (
     get_random_id,
     read_file,
@@ -671,11 +676,14 @@ class MaxUploadSizeTests(TestCase):
 
 
 def s3_upload(filename):
+    key = f"temp_uploads/dir1/{filename}"
+
     return {
         "type": "s3",
         "id": filename,
-        "name": f"temp_uploads/dir1/{filename}",
+        "name": key,
         "original_name": filename,
+        "signature": sign_content(key, b"abc"),
         "size": 3,
     }
 
@@ -768,6 +776,44 @@ class MissingS3FileTests(MockS3Mixin, TestCase):
         self.assertEqual(
             json.loads(form["main_notebook-uploads"].value()), [s3_upload("found.txt")]
         )
+
+    def test_invalid_signature(self):
+        """A user can't get a file by submitting its key"""
+        self.s3.put_object(Bucket=BUCKET_NAME, Key="private/secret.txt", Body=b"abc")
+        found = s3_upload("found.txt")
+        secret = {**found, "name": "private/secret.txt"}
+        without_signature = {k: v for k, v in secret.items() if k != "signature"}
+
+        for upload in [
+            # The signature of another file
+            secret,
+            without_signature,
+            {**secret, "signature": ""},
+            {**secret, "signature": None},
+            {**secret, "signature": ["abc"]},
+            {**secret, "signature": "abc:def"},
+            {**secret, "signature": Signer().sign_object({"key": secret["name"]})},
+        ]:
+            with (
+                self.subTest(upload=upload),
+                mock.patch(
+                    "django_file_form.widgets.form_data.S3UploadedFileWithId"
+                ) as s3_file,
+            ):
+                form = self.create_form(main_notebook=[upload])
+
+                self.assertTrue(form.has_error("main_notebook", "file_not_found"))
+                self.assertEqual(form["main_notebook-uploads"].value(), "[]")
+                # The bucket isn't used
+                s3_file.assert_not_called()
+
+    def test_signature_of_previous_file_with_the_same_key(self):
+        upload = s3_upload("found.txt")
+        self.s3.put_object(Bucket=BUCKET_NAME, Key=upload["name"], Body=b"other user")
+
+        form = self.create_form(main_notebook=[upload])
+
+        self.assertTrue(form.has_error("main_notebook", "file_not_found"))
 
     def test_changed_data_after_the_file_is_deleted(self):
         """The Django admin uses changed_data after the form is saved"""

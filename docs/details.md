@@ -127,6 +127,11 @@ or deleted the file. Note that S3 only reports that a file is missing if your cr
 `s3:ListBucket` permission. Without it, S3 responds with `403 Forbidden`, which is still raised as
 a `ClientError`.
 
+When an upload is completed, the server signs the key and the `ETag` of the file with your
+`SECRET_KEY`. The form only accepts files with a valid signature, so a user can't get another file
+in the bucket by changing the key in the form. A file without a valid signature gives the same
+`file_not_found` error.
+
 ## Accept attribute
 
 You can add an accept attribute to the file input using the `accept` parameter on `UploadedFileField`:

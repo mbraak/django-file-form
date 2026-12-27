@@ -762,6 +762,8 @@
     _retryDelays;
     _retryTimeout;
     _s3UploadDir;
+    // Set when the upload is completed
+    _signature;
     // Set when the upload is aborted or has failed; no more requests are started
     _stopped;
     _uploadId;
@@ -788,6 +790,7 @@
       this._stopped = false;
       this._key = null;
       this._uploadId = null;
+      this._signature = null;
       this._parts = [];
 
       // Do `this.createdPromise.then(OP)` to execute an operation `OP` _only_ if the
@@ -837,6 +840,7 @@
         id: this._uploadId ?? "",
         name: this._key ?? "",
         original_name: this._file.name,
+        signature: this._signature ?? "",
         size: this._file.size,
         type: "s3"
       };
@@ -866,7 +870,10 @@
         _key: upload._key,
         _parts: this._parts,
         _uploadId: upload._uploadId
-      })).then(() => {
+      })).then(({
+        signature
+      }) => {
+        this._signature = signature;
         if (this._onSuccess) {
           this._onSuccess();
         }
@@ -2684,6 +2691,7 @@
   class UploadedS3File extends BaseUploadedFile {
     _id;
     _key;
+    _signature;
     constructor(initialFile, uploadIndex) {
       super({
         _name: initialFile.original_name || initialFile.name,
@@ -2693,6 +2701,7 @@
       });
       this._id = initialFile.id;
       this._key = initialFile.name;
+      this._signature = initialFile.signature;
     }
     getId() {
       return this._id;
@@ -2702,6 +2711,7 @@
         id: this._id,
         name: this._key,
         original_name: this.name,
+        signature: this._signature,
         size: this._size,
         type: "s3"
       };

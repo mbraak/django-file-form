@@ -1,5 +1,7 @@
 export interface LocationInfo {
   location: string;
+  // The form only accepts a file with this signature
+  signature: string;
 }
 
 export interface MultipartUpload {
