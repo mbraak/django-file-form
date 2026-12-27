@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 
 from django_file_form.s3_multipart import utils
-from django_file_form.s3_multipart.utils import get_storage
+from django_file_form.s3_multipart.utils import get_safe_content_type, get_storage
 from django_file_form.uploaded_file import S3UploadedFileWithId
 from django_file_form.widgets.form_data import FormData
 from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
@@ -63,6 +63,16 @@ class S3ViewTests(MockS3Mixin, TestCase):
 
         head = self.s3.head_object(Bucket=BUCKET_NAME, Key=data["key"])
         self.assertEqual(head["ContentType"], "text/plain")
+
+    def test_create_upload_replaces_unsafe_content_type(self):
+        data = self.create_upload(
+            filename="test.html", s3_upload_dir="dir1", content_type="text/html"
+        ).json()
+
+        self.upload_and_complete(data, b"<script></script>")
+
+        head = self.s3.head_object(Bucket=BUCKET_NAME, Key=data["key"])
+        self.assertEqual(head["ContentType"], "application/octet-stream")
 
     def test_sign_upload_part(self):
         data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
@@ -377,6 +387,58 @@ class S3ViewTests(MockS3Mixin, TestCase):
             data=json.dumps({"parts": [{"ETag": part["ETag"], "PartNumber": 1}]}),
             content_type="application/json",
         )
+
+
+class SafeContentTypeTests(SimpleTestCase):
+    def test_safe(self):
+        docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+        for content_type, expected in [
+            ("text/plain", "text/plain"),
+            ("text/csv", "text/csv"),
+            ("image/png", "image/png"),
+            ("application/pdf", "application/pdf"),
+            ("application/epub+zip", "application/epub+zip"),
+            (docx, docx),
+            (" Image/JPEG ", "image/jpeg"),
+            ("audio/webm;codecs=opus", "audio/webm"),
+        ]:
+            with self.subTest(content_type=content_type):
+                self.assertEqual(get_safe_content_type(content_type), expected)
+
+    def test_unsafe(self):
+        for content_type in [
+            # Can have scripts
+            "text/html",
+            "TEXT/HTML",
+            " text/html ; charset=utf-8",
+            "application/xhtml+xml",
+            "image/svg+xml",
+            "text/xml",
+            "application/xml",
+            "text/xsl",
+            "text/javascript",
+            "application/x-javascript",
+            "application/ecmascript",
+            "multipart/x-mixed-replace",
+            # A browser guesses the type
+            "",
+            "text",
+            "/",
+            "*/*",
+            "unknown/unknown",
+            "application/unknown",
+            "image/png,text/html",
+            "image/png, text/html",
+            "text /html",
+            "text/html\n",
+            "image/png\r\nX-Header: 1",
+            "text/h\u00e9",
+        ]:
+            with self.subTest(content_type=content_type):
+                self.assertEqual(
+                    get_safe_content_type(content_type), "application/octet-stream"
+                )
 
 
 class LookupEnvTests(SimpleTestCase):

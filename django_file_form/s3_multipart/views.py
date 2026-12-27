@@ -12,7 +12,7 @@ from django_file_form import conf
 from django_file_form.django_util import P, View, permission_required
 from django_file_form.signature import sign_s3_file
 
-from .utils import create_key, get_storage
+from .utils import create_key, get_safe_content_type, get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +191,7 @@ def create_upload(request: HttpRequest) -> JsonResponse:
     client = storage.connection.meta.client
     bucket_name = storage.bucket_name
     key = create_key(json_body["filename"], json_body["s3UploadDir"])
-    content_type = json_body["contentType"]
+    content_type = get_safe_content_type(json_body["contentType"])
     response = client.create_multipart_upload(
         Bucket=bucket_name,
         Key=key,
