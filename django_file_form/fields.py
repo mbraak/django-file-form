@@ -12,7 +12,11 @@ from django.utils.translation import gettext_lazy as _
 
 from .conf import get_max_upload_size
 from .models import TemporaryUploadedFile
-from .uploaded_file import MissingS3UploadedFile, UploadedTusFile
+from .uploaded_file import (
+    MissingS3UploadedFile,
+    PlaceholderUploadedFile,
+    UploadedTusFile,
+)
 from .util import get_list
 from .widgets import UploadMultipleWidget, UploadWidget
 from .widgets.base_upload_widget import BaseUploadWidget
@@ -93,6 +97,14 @@ class UploadedFileField(FileField):
 
 class MultipleUploadedFileField(UploadedFileField):
     widget = UploadMultipleWidget
+    default_error_messages = {
+        "too_many_files": _("Too many files. The maximum number of files is {max}."),
+    }
+
+    def __init__(self, *, max_files: int | None = None, **kwargs: Any) -> None:
+        self.max_files = max_files
+
+        super().__init__(**kwargs)
 
     # override
 
@@ -123,6 +135,8 @@ class MultipleUploadedFileField(UploadedFileField):
         if data in validators.EMPTY_VALUES:
             return None
         elif isinstance(data, list):
+            self._check_max_files(data)
+
             files = []
             errors = []
 
@@ -160,6 +174,22 @@ class MultipleUploadedFileField(UploadedFileField):
         )
 
         return [f.get_uploaded_file() for f in temporary_uploaded_files]
+
+    # private
+
+    def _check_max_files(self, files: list[Any]) -> None:
+        if self.max_files is None or len(files) <= self.max_files:
+            return
+
+        # Without new files, the form is still valid. Otherwise, a form that already has
+        # too many files can't be saved; for example, after max_files is lowered.
+        if all(isinstance(f, (FieldFile, PlaceholderUploadedFile)) for f in files):
+            return
+
+        raise ValidationError(
+            self.error_messages["too_many_files"].format(max=self.max_files),
+            code="too_many_files",
+        )
 
 
 class UploadsField(CharField):

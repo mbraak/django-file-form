@@ -10,6 +10,7 @@
 - For the S3 and placeholder fixes: if you serve the JavaScript file yourself, or cache it, make sure that it's updated together with the Python package.
 - Drop support for Python 3.10.
 - Add the `get_removed_files` method to `FileFormMixin`, which returns the existing files that the user removed. See [Model forms](model_forms.md). This adds a hidden `<field>-shown` input for each `MultipleUploadedFileField`.
+- Add the `max_files` parameter to `MultipleUploadedFileField`, for the maximum number of files. See [Details](details.md#maximum-number-of-files).
 - Support dark mode, and improve the contrast of the error messages.
 - Translate the texts of the upload widget to the language of the user, instead of the default language of the project.
 - Show the name of an existing file without the directory; for example, `report.txt` instead of `documents/report.txt`.

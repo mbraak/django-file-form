@@ -71,3 +71,8 @@ msgstr "Le fichier est trop volumineux. La taille maximale est de {size}."
 #: fields.py
 msgid "File is no longer available. Please upload it again."
 msgstr "Le fichier n'est plus disponible. Veuillez le téléverser à nouveau."
+
+#: fields.py
+#, python-brace-format
+msgid "Too many files. The maximum number of files is {max}."
+msgstr "Trop de fichiers. Le nombre maximal de fichiers est de {max}."

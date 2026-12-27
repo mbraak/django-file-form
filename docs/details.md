@@ -143,6 +143,20 @@ You can add an accept attribute to the file input using the `accept` parameter o
 file = UploadedFileField(accept='image/*,.pdf')
 ```
 
+## Maximum number of files
+
+Use the `max_files` parameter of `MultipleUploadedFileField` to limit the number of files:
+
+```python
+input_file = MultipleUploadedFileField(max_files=5)
+```
+
+- The default is `None`: no maximum.
+- The existing files and placeholders are also counted.
+- The number of files is checked when the form is submitted. The files are already uploaded then, so this doesn't limit how many files a user can upload to the server.
+- If there are already too many files, the form is still valid when the user doesn't add files.
+- Use the `too_many_files` key of `error_messages` to change the message; `{max}` is replaced by the maximum.
+
 ## Additional file metadata
 
 If you want to add and maintain additional metadata such as short descriptions and
