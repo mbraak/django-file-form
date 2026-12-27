@@ -139,6 +139,10 @@ class S3ViewTests(MockS3Mixin, TestCase):
                 json.dumps({"filename": "test.txt", "s3UploadDir": "dir1"}),
                 "Missing or invalid contentType",
             ),
+            (json.dumps({**valid, "fileSize": "1"}), "Invalid fileSize"),
+            (json.dumps({**valid, "fileSize": 1.5}), "Invalid fileSize"),
+            (json.dumps({**valid, "fileSize": True}), "Invalid fileSize"),
+            (json.dumps({**valid, "fileSize": -1}), "Invalid fileSize"),
         ]:
             with self.subTest(body=body):
                 response = Client().post(
@@ -149,6 +153,44 @@ class S3ViewTests(MockS3Mixin, TestCase):
                 self.assertEqual(response.json(), {"status": status})
 
         self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=5)
+    def test_create_upload_that_is_too_large(self):
+        response = self.create_upload("test.txt", "dir1", fileSize=6)
+
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.json(), {"status": "File is too large", "maxSize": 5})
+        self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
+
+        response = self.create_upload("test.txt", "dir1", fileSize=5)
+        self.assertEqual(response.status_code, 200)
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=5)
+    def test_complete_upload_that_is_too_large(self):
+        """The browser can send a wrong size, or no size"""
+        for extra in [{"fileSize": 1}, {}]:
+            with self.subTest(extra=extra):
+                data = self.create_upload("test.txt", "dir1", **extra).json()
+
+                response = self.upload_and_complete(data, b"abcdef")
+
+                self.assertEqual(response.status_code, 413)
+                self.assertEqual(
+                    response.json(), {"status": "File is too large", "maxSize": 5}
+                )
+                # The file is deleted
+                self.assertNotIn(
+                    "Contents", self.s3.list_objects_v2(Bucket=BUCKET_NAME)
+                )
+
+    @override_settings(FILE_FORM_MAX_UPLOAD_SIZE=5)
+    def test_complete_upload_with_maximum_size(self):
+        data = self.create_upload("test.txt", "dir1", fileSize=5).json()
+
+        response = self.upload_and_complete(data, b"abcde")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("signature", response.json())
 
     def test_complete_upload_with_invalid_request(self):
         data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
@@ -301,7 +343,12 @@ class S3ViewTests(MockS3Mixin, TestCase):
         self.assertEqual(client.get("/s3upload/upload1/complete").status_code, 405)
 
     def create_upload(
-        self, filename, s3_upload_dir, content_type="text/plain", client=None
+        self,
+        filename,
+        s3_upload_dir,
+        content_type="text/plain",
+        client=None,
+        **extra,
     ):
         return (client or Client()).post(
             "/s3upload/",
@@ -310,6 +357,7 @@ class S3ViewTests(MockS3Mixin, TestCase):
                     "filename": filename,
                     "s3UploadDir": s3_upload_dir,
                     "contentType": content_type,
+                    **extra,
                 }
             ),
             content_type="application/json",

@@ -14,6 +14,7 @@ import type { InitialFile } from "./uploads/base_upload.ts";
 import { createUploadError } from "../testSetup/upload_error.ts";
 import FileField from "./file_field.ts";
 import S3Upload from "./uploads/s3_upload.ts";
+import { RequestError } from "./uploads/s3_utils.ts";
 import TusUpload from "./uploads/tus_upload.ts";
 import { ExistingFile } from "./uploads/uploaded_file.ts";
 
@@ -824,6 +825,22 @@ describe("handleError", () => {
       "file.txt: Bestand is te groot. Maximaal 2 bytes."
     );
     expect(onError).toHaveBeenCalledExactlyOnceWith(error, upload);
+  });
+
+  test("renders the maximum size when an S3 upload is too large", () => {
+    const { fileField, input, parent } = createFileField({
+      s3UploadDir: "upload_dir",
+      translations: {
+        "File is too large": "Bestand is te groot. Maximaal {size}."
+      }
+    });
+
+    selectFiles(input, [mockFile("file.txt")]);
+    getS3Upload(fileField).onError?.(new RequestError(413, 2));
+
+    expect(query(parent, ".dff-error")).toHaveTextContent(
+      "Bestand is te groot. Maximaal 2 bytes."
+    );
   });
 
   // Otherwise it's rendered as an uploaded file after a validation error

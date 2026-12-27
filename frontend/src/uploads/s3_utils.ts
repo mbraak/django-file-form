@@ -26,10 +26,13 @@ export const MB = 1024 * 1024;
 
 // A response with an error status from the S3 views of django-file-form
 export class RequestError extends Error {
+  // The maximum upload size in bytes, if the file is larger than that
+  public readonly maxSize?: number;
   public readonly status: number;
 
-  constructor(status: number) {
+  constructor(status: number, maxSize?: number) {
     super(`S3 upload request failed with status ${status.toString()}`);
+    this.maxSize = maxSize;
     this.status = status;
   }
 }
@@ -45,10 +48,24 @@ export const isRetryableRequestError = (error: unknown): boolean =>
     ? isRetryableStatus(error.status)
     : error instanceof TypeError;
 
+// A proxy can also respond with 413, but then the maximum size is unknown
+const getMaxSize = async (response: Response): Promise<number | undefined> => {
+  if (response.status !== 413) {
+    return undefined;
+  }
+
+  try {
+    const { maxSize } = (await response.json()) as { maxSize?: unknown };
+    return typeof maxSize === "number" ? maxSize : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 // Reject if the response has an error status; otherwise return the JSON data
 const getJsonData = async <T>(response: Response): Promise<T> => {
   if (!response.ok) {
-    throw new RequestError(response.status);
+    throw new RequestError(response.status, await getMaxSize(response));
   }
 
   return (await response.json()) as T;
@@ -132,6 +149,7 @@ export const createMultipartUpload = ({
     body: JSON.stringify({
       contentType: file.type,
       filename: file.name,
+      fileSize: file.size,
       s3UploadDir: s3UploadDir
     }),
     headers: headers,

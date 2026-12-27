@@ -197,6 +197,7 @@ describe("createMultipartUpload", () => {
     expect(request.body).toStrictEqual({
       contentType: "text/plain",
       filename: "file.txt",
+      fileSize: 7,
       s3UploadDir: "upload_dir"
     });
   });
@@ -214,6 +215,45 @@ describe("createMultipartUpload", () => {
     ).resolves.toStrictEqual({
       key: "upload_dir/file.txt",
       uploadId: "upload-id-1"
+    });
+  });
+});
+
+describe("a file that is too large", () => {
+  const createUpload = (response: Response) => {
+    server.use(http.post("http://s3_endpoint.net/s3/", () => response));
+
+    return createMultipartUpload({
+      csrfToken: "csrf1",
+      endpoint: "http://s3_endpoint.net/s3/",
+      file: new File(["content"], "file.txt"),
+      s3UploadDir: "upload_dir"
+    });
+  };
+
+  test("rejects with the maximum size", async () => {
+    await expect(
+      createUpload(HttpResponse.json({ maxSize: 2 }, { status: 413 }))
+    ).rejects.toMatchObject({ maxSize: 2, status: 413 });
+  });
+
+  test.each([
+    { name: "html", response: HttpResponse.html("<p>", { status: 413 }) },
+    { name: "null", response: HttpResponse.json(null, { status: 413 }) },
+    {
+      name: "an invalid maximum",
+      response: HttpResponse.json({ maxSize: "2" }, { status: 413 })
+    },
+    {
+      name: "another status",
+      response: HttpResponse.json({ maxSize: 2 }, { status: 403 })
+    }
+  ])("rejects without the maximum size for $name", async ({ response }) => {
+    const { status } = response;
+
+    await expect(createUpload(response)).rejects.toMatchObject({
+      maxSize: undefined,
+      status
     });
   });
 });
