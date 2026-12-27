@@ -152,8 +152,11 @@ describe("completeMultipartUpload", () => {
     expect(request.body).toStrictEqual({ parts });
   });
 
-  test("returns the location", async () => {
-    recordRequests({ location: "http://s3/file.txt" });
+  test("returns the location and the signature", async () => {
+    recordRequests({
+      location: "http://s3/file.txt",
+      signature: "signature1"
+    });
 
     await expect(
       completeMultipartUpload({
@@ -163,7 +166,10 @@ describe("completeMultipartUpload", () => {
         parts: [],
         uploadId: "upload-id-1"
       })
-    ).resolves.toStrictEqual({ location: "http://s3/file.txt" });
+    ).resolves.toStrictEqual({
+      location: "http://s3/file.txt",
+      signature: "signature1"
+    });
   });
 });
 

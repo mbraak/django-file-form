@@ -70,6 +70,7 @@ const s3File: InitialS3File = {
   id: "upload-id-1",
   name: "upload_dir/abc.txt",
   original_name: "original.txt",
+  signature: "signature1",
   size: 4096,
   type: "s3"
 };
@@ -178,6 +179,10 @@ describe("UploadedS3File", () => {
     expect(upload).toBeInstanceOf(UploadedS3File);
     expect(upload.name).toBe("original.txt");
     expect(upload.getId()).toBe("upload-id-1");
+  });
+
+  test("keeps the signature in the initial file", () => {
+    expect(create(s3File).getInitialFile()).toStrictEqual(s3File);
   });
 
   test("uses the key as the name when there is no original name", () => {

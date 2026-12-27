@@ -3,8 +3,10 @@ from collections.abc import Mapping
 from functools import cached_property
 from typing import Any
 
+from django_file_form.s3_multipart.signature import get_signed_etag, is_same_etag
 from django_file_form.uploaded_file import (
     InitialFile,
+    InitialS3File,
     MissingS3UploadedFile,
     PlaceholderUploadedFile,
     S3UploadedFileWithId,
@@ -13,6 +15,40 @@ from django_file_form.uploaded_file import (
 PlaceholderOrS3File = (
     PlaceholderUploadedFile | S3UploadedFileWithId | MissingS3UploadedFile
 )
+
+
+def parse_s3_upload(
+    upload_data: InitialS3File,
+) -> S3UploadedFileWithId | MissingS3UploadedFile:
+    missing_file = MissingS3UploadedFile(
+        file_id=upload_data["id"],
+        name=upload_data["name"],
+        original_name=upload_data["original_name"],
+        size=upload_data["size"],
+    )
+
+    # The key comes from the browser, so don't open the file without a valid signature.
+    # The error is the same as for a missing file, so it doesn't tell if the file exists.
+    signed_etag = get_signed_etag(upload_data["name"], upload_data.get("signature"))
+
+    if signed_etag is None:
+        return missing_file
+
+    try:
+        s3_file = S3UploadedFileWithId(
+            file_id=upload_data["id"],
+            name=upload_data["name"],
+            original_name=upload_data["original_name"],
+            size=upload_data["size"],
+        )
+    except FileNotFoundError:
+        return missing_file
+
+    # Another file can be uploaded with the same key after the file is moved or deleted
+    if not is_same_etag(s3_file.obj.e_tag, signed_etag):
+        return missing_file
+
+    return s3_file
 
 
 def parse_placeholder_and_s3_upload(
@@ -25,20 +61,7 @@ def parse_placeholder_and_s3_upload(
             size=upload_data["size"],
         )
     elif upload_data["type"] == "s3":
-        try:
-            return S3UploadedFileWithId(
-                file_id=upload_data["id"],
-                name=upload_data["name"],
-                original_name=upload_data["original_name"],
-                size=upload_data["size"],
-            )
-        except FileNotFoundError:
-            return MissingS3UploadedFile(
-                file_id=upload_data["id"],
-                name=upload_data["name"],
-                original_name=upload_data["original_name"],
-                size=upload_data["size"],
-            )
+        return parse_s3_upload(upload_data)
     else:
         return None
 

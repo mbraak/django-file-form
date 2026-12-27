@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from django_file_form.django_util import P, View, permission_required
 
+from .signature import sign_s3_file
 from .utils import file_form_upload_dir, get_available_name, get_storage
 
 logger = logging.getLogger(__name__)
@@ -237,4 +238,10 @@ def complete_upload(request: HttpRequest, upload_id: str) -> JsonResponse:
         UploadId=upload_id,
         MultipartUpload={"Parts": parts},
     )
-    return JsonResponse({"location": response["Location"]})
+    return JsonResponse(
+        {
+            "location": response["Location"],
+            # The form only accepts a file with this signature
+            "signature": sign_s3_file(key, response["ETag"]),
+        }
+    )

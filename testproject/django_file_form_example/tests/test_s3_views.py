@@ -8,6 +8,8 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 
 from django_file_form.s3_multipart import utils
 from django_file_form.s3_multipart.utils import get_available_name, get_storage
+from django_file_form.uploaded_file import S3UploadedFileWithId
+from django_file_form.widgets.form_data import FormData
 from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
 
 
@@ -81,6 +83,27 @@ class S3ViewTests(MockS3Mixin, TestCase):
         body = self.s3.get_object(Bucket=BUCKET_NAME, Key=data["key"])["Body"]
         self.assertEqual(body.read(), b"abcdef")
         self.assertNotIn("Uploads", self.s3.list_multipart_uploads(Bucket=BUCKET_NAME))
+
+    def test_form_accepts_completed_upload(self):
+        data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()
+        completed = self.upload_and_complete(data, b"abcdef").json()
+        upload = {
+            "type": "s3",
+            "id": data["uploadId"],
+            "name": data["key"],
+            "original_name": "test.txt",
+            "signature": completed["signature"],
+            "size": 6,
+        }
+
+        [file] = FormData(
+            {"file-uploads": json.dumps([upload])}, "file"
+        ).s3_and_placeholder_uploads
+
+        assert isinstance(file, S3UploadedFileWithId)
+        self.assertEqual(file.read(), b"abcdef")
+        # The file can be used as initial data for another form
+        self.assertEqual(file.get_initial_data(), upload)
 
     def test_abort_upload(self):
         data = self.create_upload(filename="test.txt", s3_upload_dir="dir1").json()

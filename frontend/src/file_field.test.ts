@@ -266,6 +266,7 @@ describe("constructor", () => {
           id: "s3-id",
           name: "uploads/abc.txt",
           original_name: "original.txt",
+          signature: "signature1",
           size: 10,
           type: "s3"
         }

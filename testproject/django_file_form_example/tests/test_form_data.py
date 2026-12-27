@@ -12,7 +12,11 @@ from django_file_form.uploaded_file import (
     S3UploadedFileWithId,
 )
 from django_file_form.widgets.form_data import FormData
-from django_file_form_example.tests.utils.mock_s3 import BUCKET_NAME, MockS3Mixin
+from django_file_form_example.tests.utils.mock_s3 import (
+    BUCKET_NAME,
+    MockS3Mixin,
+    sign_content,
+)
 
 
 def create_form_data(uploads=None, metadata=None, field_name="input_file"):
@@ -135,6 +139,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                     "id": "id1",
                     "name": "temp_uploads/dir1/test.txt",
                     "original_name": "test.txt",
+                    "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                     "size": 3,
                 }
             ],
@@ -154,6 +159,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                 "id": "id1",
                 "name": "temp_uploads/dir1/test.txt",
                 "original_name": "test.txt",
+                "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                 "size": 3,
                 "type": "s3",
             },
@@ -175,6 +181,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                         "id": "id1",
                         "name": "temp_uploads/dir1/test.txt",
                         "original_name": "test.txt",
+                        "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                         "size": 3,
                     }
                 ]
@@ -191,6 +198,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                     "id": "id1",
                     "name": name,
                     "original_name": "test.txt",
+                    "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                     "size": 3,
                 }
             ],
@@ -226,6 +234,7 @@ class S3FormDataTests(MockS3Mixin, TestCase):
                         "id": "id1",
                         "name": "temp_uploads/dir1/test.txt",
                         "original_name": "test.txt",
+                        "signature": sign_content("temp_uploads/dir1/test.txt", b"abc"),
                         "size": 3,
                     }
                 ]

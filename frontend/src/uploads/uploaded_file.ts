@@ -114,6 +114,7 @@ export class ExistingFile extends BaseUploadedFile {
 export class UploadedS3File extends BaseUploadedFile {
   id: string;
   key: string;
+  signature: string;
 
   constructor(initialFile: InitialS3File, uploadIndex: number) {
     super({
@@ -125,6 +126,7 @@ export class UploadedS3File extends BaseUploadedFile {
 
     this.id = initialFile.id;
     this.key = initialFile.name;
+    this.signature = initialFile.signature;
   }
 
   public getId(): string | undefined {
@@ -136,6 +138,7 @@ export class UploadedS3File extends BaseUploadedFile {
       id: this.id,
       name: this.key,
       original_name: this.name,
+      signature: this.signature,
       size: this.size,
       type: "s3"
     };
