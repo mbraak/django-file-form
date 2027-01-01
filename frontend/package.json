@@ -81,7 +81,7 @@
     "@istanbuljs/load-nyc-config": {
       "js-yaml": "^4.1.0"
     },
-    "glob": "^14.0.4",
+    "glob": "^15.0.14",
     "minimatch": "^11.0.5",
     "vite": {
       "sass": "$sass"
