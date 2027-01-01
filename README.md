@@ -14,7 +14,7 @@ Example project: https://github.com/mbraak/django-file-form-example
 
 Features:
 
-- You can easily add an AJAX file-upload to a form.
+- You can add an AJAX file-upload to a form.
 - The AJAX upload works the same as an HTML upload.
   - This means that you don't have to change your code to support AJAX upload.
 - Supports single and multiple file upload.

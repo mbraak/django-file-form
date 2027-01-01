@@ -77,7 +77,7 @@ translations in `django_file_form/locale` are included. The coverage
 instrumented bundle (`file_form.coverage.js`) is excluded because it is only
 used by the test suite.
 
-To check the contents of a build locally:
+To check the contents of a build locally, run these commands:
 
 ```sh
 uv build
